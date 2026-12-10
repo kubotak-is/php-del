@@ -97,6 +97,69 @@ PHP;
         ));
     }
 
+    public function testReportsIgnoreWithUnknownSide(): void
+    {
+        $markers = $this->scanner->scan('example.php', "<?php\n// php-del ignore middle\n");
+
+        self::assertCount(1, $markers);
+        self::assertSame(Marker::INVALID, $markers[0]->type);
+        self::assertSame('PDEL011', $markers[0]->errorId);
+    }
+
+    public function testScansMultipleMarkersInOneComment(): void
+    {
+        $markers = $this->scanner->scan(
+            'example.php',
+            "<?php\n/* php-del start a */ \$x = 1; /* php-del end a */\n/*\n * php-del line b\n * php-del line c\n */\n"
+        );
+
+        self::assertSame(
+            [[Marker::START, 'a', 2], [Marker::END, 'a', 2], [Marker::LINE, 'b', 4], [Marker::LINE, 'c', 5]],
+            array_map(static fn (Marker $m): array => [$m->type, $m->flag, $m->line], $markers)
+        );
+    }
+
+    public function testScansMultiLineDocBlockAndBladeComments(): void
+    {
+        $php = $this->scanner->scan('example.php', "<?php\n/**\n * php-del start legacy\n */\n/**\n * php-del end legacy\n */\n");
+        $blade = $this->scanner->scan('view.blade.php', "{{--\n    php-del start legacy\n--}}\n{{-- php-del end legacy --}}\n");
+
+        self::assertSame([Marker::START, Marker::END], array_map(static fn (Marker $m): string => $m->type, $php));
+        self::assertSame(3, $php[0]->line);
+        self::assertSame([Marker::START, Marker::END], array_map(static fn (Marker $m): string => $m->type, $blade));
+        self::assertSame(2, $blade[0]->line);
+    }
+
+    public function testFileWithoutMarkersReturnsNoMarkers(): void
+    {
+        self::assertSame([], $this->scanner->scan('example.php', "<?php\n// nothing to see\n"));
+        self::assertSame([], $this->scanner->scan('example.css', "/* nothing */\n"));
+    }
+
+    public function testUnsupportedExtensionIsRejectedEvenWithoutMarkers(): void
+    {
+        $this->expectException(\PHPDel\Exception\UndefinedExtensionException::class);
+
+        $this->scanner->scan('example.txt', 'plain text');
+    }
+
+    public function testInvalidUtf8WithMarkersIsRejected(): void
+    {
+        $this->expectException(\PHPDel\Exception\InvalidEncodingException::class);
+
+        $this->scanner->scan('example.php', "<?php\n// \x82\xa0 php-del line a\n");
+    }
+
+    public function testPositionsOnManyLines(): void
+    {
+        $text = "<?php\n" . str_repeat("\$x = 1;\n", 500) . "    // php-del line last\n";
+
+        $markers = $this->scanner->scan('example.php', $text);
+
+        self::assertSame(502, $markers[0]->line);
+        self::assertSame(8, $markers[0]->column);
+    }
+
     public function testCalculatesUtf8ColumnAndCrLfLine(): void
     {
         $text = "<?php\r\n// 日本語 php-del file legacy\r\n";

@@ -8,10 +8,14 @@ use PHPDel\Flag\{Flag,FlagList,FlagManager};
 
 class Finder
 {
+    private const FLAG_PATTERN = "/php-del( |　|\t)+(start|line|file)( |　|\t)+(?<flag>[a-z0-9_\-=]+)/iu";
+
     private TargetFileList $targetFileList;
     private FlagList $flagList;
     /** @var array<string, list<string>> */
     private array $targetFilesByFlag = [];
+    /** @var array<string, string> file path => reason */
+    private array $skippedFiles = [];
 
     public function __construct(private readonly Config $config)
     {
@@ -25,6 +29,7 @@ class Finder
         $flagManager = new FlagManager();
         $targetFiles = [];
         $this->targetFilesByFlag = [];
+        $this->skippedFiles = [];
 
         foreach ((new FileFinder($this->config))->findFiles($onPath) as $file) {
             $text = file_get_contents($file);
@@ -34,13 +39,19 @@ class Finder
             }
 
             $matches = [];
-            $result = preg_match_all(
-                "/php-del+( |　|\t)+(start|line|file)( |　|\t)+(?<flag>[a-z0-9_\-=]+)/iu",
-                $text,
-                $matches
-            );
+            $result = preg_match_all(self::FLAG_PATTERN, $text, $matches);
 
-            if ($result === false || $result === 0) {
+            if ($result === false) {
+                // Typically a file that is not valid UTF-8. Report it when it
+                // looks like it carries markers instead of silently treating it
+                // as a file without markers.
+                if (stripos($text, 'php-del') !== false) {
+                    $this->skippedFiles[$file] = preg_last_error_msg();
+                }
+                continue;
+            }
+
+            if ($result === 0) {
                 continue;
             }
 
@@ -74,4 +85,13 @@ class Finder
         return $this->flagList;
     }
 
+    /**
+     * Files that could not be scanned for markers, with the reason.
+     *
+     * @return array<string, string>
+     */
+    public function getSkippedFiles(): array
+    {
+        return $this->skippedFiles;
+    }
 }

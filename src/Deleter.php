@@ -10,14 +10,16 @@ readonly class Deleter
     public function isDelete(string $deleteFlag): bool
     {
         $flag = preg_quote($deleteFlag, '/');
-        $matches = [];
-        $result = preg_match_all(
-            "/php-del+( |　|\t)+file( |　|\t)+{$flag}(?=\s|\*\/|--}}|$)/iu",
-            $this->text,
-            $matches
+        $result = preg_match(
+            "/php-del( |　|\t)+file( |　|\t)+{$flag}(?=\s|\*\/|--}}|$)/iu",
+            $this->text
         );
 
-        return !($result === false || $result === 0);
+        if ($result === false) {
+            throw new \RuntimeException('Unable to match php-del markers: ' . preg_last_error_msg());
+        }
+
+        return $result === 1;
     }
 
     public function delete(string $file, string $deleteFlag, bool $dryRun = false): bool

@@ -12,7 +12,11 @@ use PHPDel\Validation\ValidationRunner;
 
 class Application
 {
-    public function __construct(private readonly CLImate $cli)
+    /**
+     * @param list<string>|null $argv Command-line arguments including the
+     *                                script name; defaults to $_SERVER['argv'].
+     */
+    public function __construct(private readonly CLImate $cli, private readonly ?array $argv = null)
     {
         $this->initCli();
     }
@@ -45,7 +49,7 @@ class Application
                 'noValue'     => true,
             ],
         ]);
-        $this->cli->arguments->parse();
+        $this->cli->arguments->parse($this->argv);
     }
 
     private function help(): bool
@@ -81,7 +85,7 @@ class Application
 
     private function hasSelectedFlagArgument(): bool
     {
-        return $this->cli->arguments->defined('flag');
+        return $this->cli->arguments->defined('flag', $this->argv);
     }
 
     public function main(): int
@@ -95,7 +99,12 @@ class Application
             return $this->validate();
         }
 
-        $config = ConfigFactory::make();
+        try {
+            $config = ConfigFactory::make();
+        } catch (\Throwable $throwable) {
+            $this->cli->error('[ERROR] ' . $throwable->getMessage());
+            return 2;
+        }
 
         $spinner = null;
 
@@ -110,6 +119,10 @@ class Application
 
         if ($spinner !== null) {
             $this->cli->out('');
+        }
+
+        foreach ($finder->getSkippedFiles() as $file => $reason) {
+            $this->cli->error("[WARNING] Skipped {$file}: {$reason}");
         }
 
         $flagList = $finder->getFlagList();
@@ -156,11 +169,7 @@ class Application
                 }
 
                 if (!$this->isDryRun()) {
-                    $result = file_put_contents($file, $text);
-
-                    if ($result === false) {
-                        throw new \RuntimeException("File Put Contents Error.");
-                    }
+                    $this->writeFile($file, $text);
                 }
                 $this->cli->backgroundGreen($file . "({$rewriter->count()})");
             } catch (\Throwable $throwable) {
@@ -259,6 +268,43 @@ class Application
         }
 
         return $input->prompt();
+    }
+
+    /**
+     * Replace the file atomically: write a sibling temporary file, then rename
+     * it over the original. An interrupted run therefore leaves either the old
+     * or the new content, never a truncated file.
+     */
+    private function writeFile(string $file, string $text): void
+    {
+        // Write through symbolic links, as file_put_contents() would.
+        $real = realpath($file);
+        $file = $real === false ? $file : $real;
+        $temporary = tempnam(dirname($file), '.php-del-');
+
+        if ($temporary === false) {
+            throw new \RuntimeException("Unable to create a temporary file for: {$file}");
+        }
+
+        try {
+            if (file_put_contents($temporary, $text) !== strlen($text)) {
+                throw new \RuntimeException("File Put Contents Error.");
+            }
+
+            $permissions = fileperms($file);
+
+            if ($permissions !== false) {
+                chmod($temporary, $permissions & 0o7777);
+            }
+
+            if (!rename($temporary, $file)) {
+                throw new \RuntimeException("Unable to replace file: {$file}");
+            }
+        } finally {
+            if (file_exists($temporary)) {
+                unlink($temporary);
+            }
+        }
     }
 
     private function readFile(string $file): string

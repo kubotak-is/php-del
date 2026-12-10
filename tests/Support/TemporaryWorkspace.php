@@ -1,0 +1,91 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Creates an isolated working directory and makes it the current working
+ * directory for the duration of a test, so code that resolves paths through
+ * getcwd() never touches the repository's own fixtures.
+ */
+trait TemporaryWorkspace
+{
+    private string $workspace = '';
+    private string $originalCwd = '';
+
+    private function createWorkspace(): string
+    {
+        $base = sys_get_temp_dir() . '/php-del-test-' . uniqid('', true);
+
+        if (!mkdir($base, 0777, true) && !is_dir($base)) {
+            self::fail("Unable to create workspace: {$base}");
+        }
+
+        $real = realpath($base);
+        self::assertIsString($real);
+
+        $cwd = getcwd();
+        self::assertIsString($cwd);
+
+        $this->originalCwd = $cwd;
+        $this->workspace = $real;
+        chdir($this->workspace);
+
+        return $this->workspace;
+    }
+
+    private function removeWorkspace(): void
+    {
+        if ($this->originalCwd !== '') {
+            chdir($this->originalCwd);
+        }
+
+        if ($this->workspace !== '') {
+            self::removeDirectory($this->workspace);
+        }
+    }
+
+    private function put(string $relative, string $contents): string
+    {
+        $path = $this->workspace . '/' . $relative;
+        $dir = dirname($path);
+
+        if (!is_dir($dir)) {
+            mkdir($dir, 0777, true);
+        }
+
+        file_put_contents($path, $contents);
+
+        return $path;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function putConfig(array $config): void
+    {
+        $this->put('php-del.json', (string) json_encode($config, JSON_PRETTY_PRINT));
+    }
+
+    private static function removeDirectory(string $dir): void
+    {
+        if (!is_dir($dir) || is_link($dir)) {
+            return;
+        }
+
+        $items = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($items as $item) {
+            /** @var SplFileInfo $item */
+            if ($item->isDir() && !$item->isLink()) {
+                rmdir($item->getPathname());
+                continue;
+            }
+
+            unlink($item->getPathname());
+        }
+
+        rmdir($dir);
+    }
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PHPDel\Validation;
 
 use PHPDel\Config;
+use PHPDel\Exception\InvalidEncodingException;
 use PHPDel\Exception\UndefinedExtensionException;
 use PHPDel\FileFinder;
 
@@ -46,6 +47,15 @@ readonly class ValidationRunner
                 $markers = $this->scanner->scan($file, $text);
                 $markerCount += count($markers);
                 array_push($diagnostics, ...$this->validator->validate($path, $markers));
+            } catch (InvalidEncodingException $exception) {
+                $diagnostics[] = new Diagnostic(
+                    $path,
+                    1,
+                    1,
+                    'PDEL014',
+                    $exception->getMessage(),
+                    true
+                );
             } catch (UndefinedExtensionException) {
                 $extension = pathinfo($file, PATHINFO_EXTENSION);
                 $diagnostics[] = new Diagnostic(

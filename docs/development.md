@@ -85,9 +85,26 @@ docker compose run --rm php82 composer update --with-all-dependencies
 - `tests/Unit`: PHPUnit tests
 - `tests/actual`: input fixtures
 - `tests/expect`: exact expected rewrite output
+- `tests/Support`: shared helpers such as the `TemporaryWorkspace` trait,
+  which runs a test inside an isolated temporary working directory
 
 Rewriter tests compare complete file contents. Whitespace, line endings, and
-marker placement are part of the tested behavior.
+marker placement are part of the tested behavior. Every fixture listed in
+`RewriterTest::fixtureProvider()` is also checked after converting it to
+`\r\n` line endings, for idempotency, and for byte-for-byte preservation when
+the selected flag is absent.
+
+`ApplicationTest` drives `Application` in-process by injecting `argv` and a
+CLImate `Buffer` writer; `ApplicationE2ETest` runs the real executable as a
+subprocess. Prefer the in-process form for new CLI branches because it is
+visible to code coverage.
+
+Files under `tests/` are classmap-autoloaded. Run `composer dump-autoload`
+after adding a new helper or test class outside the existing files.
+
+PHPUnit is configured to fail on warnings, deprecations, risky tests, and
+unexpected output. Suppress expected warnings explicitly (for example with
+`@`) instead of relaxing the configuration.
 
 When changing matching behavior:
 

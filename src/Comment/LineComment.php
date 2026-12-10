@@ -7,44 +7,28 @@ use PHPDel\Comment\Pattern\CommentPattern;
 
 class LineComment extends Comment
 {
-    private string $phrase;
-
-    public function __construct(string $target, CommentPattern $commentPattern)
+    public function __construct(string $target, CommentPattern $commentPattern, int $offset = 0)
     {
-        parent::__construct($target, $commentPattern);
-        $this->init();
-    }
+        parent::__construct($target, $commentPattern, $offset);
 
-    private function matchPattern(): string
-    {
-        return $this->commentPattern->matchPatternAtLine();
-    }
+        $match = $this->match($this->commentPattern->matchPatternAtLine());
 
-    private function init(): void
-    {
-        $matches = [];
-        $result = preg_match($this->matchPattern(), $this->target, $matches, PREG_OFFSET_CAPTURE);
-        if ($result === 1) {
-            $this->found = true;
-            $this->phrase = $matches[0][0];
-            $this->setStartPosition();
-            $this->setEndPosition();
-        }
-    }
-
-    private function setStartPosition(): void
-    {
-        $targetBefore = mb_strstr($this->target, $this->phrase, true);
-
-        if ($targetBefore === false) {
-            throw new \RuntimeException('Unable to locate line comment.');
+        if ($match === null) {
+            return;
         }
 
-        $this->startPosition = (int) mb_strrpos($targetBefore, PHP_EOL);
-    }
+        [$phrase, $position] = $match;
+        $newline = $this->lastNewlineBefore($position);
 
-    private function setEndPosition(): void
-    {
-        $this->endPosition = (int) mb_strpos($this->target, $this->phrase) + mb_strlen($this->phrase);
+        $this->found = true;
+        $this->startPosition = $newline === false ? 0 : $newline;
+
+        // Consume a "\r\n" line break as a unit unless the matched phrase
+        // already swallowed the "\r" that ends its own line.
+        if ($newline !== false && $newline > 0 && $this->target[$newline - 1] === "\r"
+            && !str_ends_with($phrase, "\r")) {
+            --$this->startPosition;
+        }
+        $this->endPosition = $position + strlen($phrase);
     }
 }

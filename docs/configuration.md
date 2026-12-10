@@ -37,6 +37,15 @@ Each path is resolved relative to the directory from which
 `vendor/bin/php-del` is executed. PHP-DEL recursively scans files below each
 directory.
 
+Directory scanning follows these rules:
+
+- Files and directories whose names start with `.` (for example `.git` or
+  `.cache`) are skipped.
+- Paths are used literally. Characters such as `[`, `*`, and `?` in a
+  directory name are not treated as wildcards.
+- Symbolic links are followed, but each real directory is scanned at most
+  once, so link cycles terminate and overlapping roots are not read twice.
+
 Run the command from the project root when the configuration contains
 project-relative paths:
 

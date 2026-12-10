@@ -96,6 +96,10 @@ The command reports all readable-file errors before exiting. It detects
 invalid marker commands and flags, unmatched or crossing deletion blocks, and
 invalid `ignore` pairs or placement.
 
+A file that contains `php-del` but is not valid UTF-8 is reported as
+`PDEL014` and makes validation exit with status `2`, because its markers
+cannot be checked. Files without any `php-del` text are not affected.
+
 Do not combine `--validate` with `--flag`, `--list-flags`, or `--dry-run`.
 
 ## Help
@@ -119,12 +123,28 @@ Successful target files are displayed with one of these suffixes:
 Errors are reported per file and processing continues with the remaining
 target files.
 
+Rewritten files are replaced atomically: the new content is written to a
+temporary file in the same directory and renamed over the original, so an
+interrupted run never leaves a truncated file. File permissions are kept, and
+symbolic links are written through to their targets. Line endings are
+preserved, including `\r\n`.
+
+Files that look like they contain markers but cannot be scanned (typically
+because they are not valid UTF-8) are reported before processing:
+
+```text
+[WARNING] Skipped /path/to/file.php: Malformed UTF-8 characters, possibly incorrectly encoded
+```
+
+Convert such files to UTF-8 before running PHP-DEL.
+
 ## Exit Codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Deletion completed, flags were listed, or no matching flag was found. |
 | `1` | A flag passed with `--flag` does not exist. |
+| `2` | `php-del.json` is missing, unreadable, or invalid. |
 
 Validation uses:
 
@@ -135,8 +155,8 @@ Validation uses:
 | `2` | Validation could not complete. |
 
 Per-file errors are reported and skipped; they do not change the exit code.
-Unhandled runtime errors (for example, a missing or invalid `php-del.json`)
-terminate the process with a non-zero status set by the PHP runtime.
+Configuration errors are printed as `[ERROR] ...` and exit with status `2` in
+every mode.
 
 ## Troubleshooting
 
@@ -181,6 +201,7 @@ Typical errors:
 ```text
 There is a start comment, but no end.
 There is an end comment, but no start.
+There is an end comment before its start comment.
 ```
 
 Find all markers for the selected flag and restore a valid start/end pair.
