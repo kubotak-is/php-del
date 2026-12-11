@@ -140,6 +140,7 @@ final class ApplicationTest extends TestCase
         yield '--list-flags' => [['--list-flags']];
         yield '--flag' => [['--flag=a']];
         yield '--validate' => [['--validate']];
+        yield '--dry-run' => [['--flag=a', '--dry-run']];
     }
 
     /**
@@ -148,12 +149,15 @@ final class ApplicationTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('modeProvider')]
     public function testMissingConfiguredDirectoryExitsWithTwo(array $args): void
     {
-        $this->putConfig(['dirs' => ['scr']]);
+        $this->putConfig(['dirs' => ['src', 'scr']]);
+        $file = $this->put('src/A.php', "<?php\nfoo(); // php-del line a\nbar();\n");
 
         [$exit, $output] = $this->runApp($args);
 
         self::assertSame(2, $exit);
         self::assertStringContainsString('[ERROR] Configured directory does not exist: scr', $output);
+        // The configuration is rejected before any file is touched.
+        self::assertSame("<?php\nfoo(); // php-del line a\nbar();\n", file_get_contents($file));
     }
 
     public function testUnreadableFileIsSkippedWithWarningAndOthersAreProcessed(): void
@@ -166,7 +170,24 @@ final class ApplicationTest extends TestCase
         [$exit, $output] = $this->runApp(['--flag=a']);
 
         self::assertSame(0, $exit);
-        self::assertStringContainsString("[WARNING] Skipped {$locked}: unable to read file", $output);
+        self::assertStringContainsString("[WARNING] Skipped {$locked}: unable to read file (Permission denied)", $output);
+        self::assertSame("<?php\nbar();\n", file_get_contents($good));
+    }
+
+    public function testUnreadableDirectoryIsSkippedWithWarning(): void
+    {
+        $this->putConfig(['dirs' => ['src']]);
+        $this->put('src/locked/A.php', "<?php\nfoo(); // php-del line a\n");
+        $good = $this->put('src/B.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+        $this->makeUnreadable($this->workspace . '/src/locked');
+
+        [$exit, $output] = $this->runApp(['--flag=a']);
+
+        self::assertSame(0, $exit);
+        self::assertStringContainsString(
+            "[WARNING] Skipped {$this->workspace}/src/locked: unable to read directory (Permission denied)",
+            $output
+        );
         self::assertSame("<?php\nbar();\n", file_get_contents($good));
     }
 

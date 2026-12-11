@@ -36,11 +36,12 @@ class Finder
         };
 
         foreach ((new FileFinder($this->config))->findFiles($onPath, $onUnreadable) as $file) {
+            error_clear_last();
             // The failure is recorded as a skipped file, so the PHP warning is redundant.
             $text = @file_get_contents($file);
 
             if ($text === false) {
-                $this->skippedFiles[$file] = 'unable to read file';
+                $this->skippedFiles[$file] = FilesystemError::describe('unable to read file');
                 continue;
             }
 

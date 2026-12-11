@@ -7,6 +7,7 @@ use PHPDel\Config;
 use PHPDel\Exception\InvalidEncodingException;
 use PHPDel\Exception\UndefinedExtensionException;
 use PHPDel\FileFinder;
+use PHPDel\FilesystemError;
 
 readonly class ValidationRunner
 {
@@ -33,6 +34,7 @@ readonly class ValidationRunner
         foreach ((new FileFinder($this->config))->findFiles($onPath, $onUnreadable) as $file) {
             ++$fileCount;
             $path = $this->relativePath($file);
+            error_clear_last();
             // Reported as PDEL013 below, so the PHP warning is redundant.
             $text = @file_get_contents($file);
 
@@ -42,7 +44,7 @@ readonly class ValidationRunner
                     1,
                     1,
                     'PDEL013',
-                    'unable to read file',
+                    FilesystemError::describe('unable to read file'),
                     true
                 );
                 continue;

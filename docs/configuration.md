@@ -22,10 +22,12 @@ required whenever the CLI runs.
 
 ## `dirs`
 
-`dirs` is required and must be an array of directory paths. Every listed
-directory must exist; otherwise PHP-DEL prints
-`[ERROR] Configured directory does not exist: <dir>` and exits with status `2`
-in every mode, so a typo cannot silently turn into an empty scan.
+`dirs` is required and must be an array of directory paths relative to the
+working directory. Every listed directory must exist; otherwise PHP-DEL prints
+an error such as `[ERROR] Configured directory does not exist: <dir>` and
+exits with status `2` in every mode, so a typo cannot silently turn into an
+empty scan. Absolute paths, paths that are not directories, and directories
+hidden by permissions are rejected with their own messages.
 
 ```json
 {
@@ -119,6 +121,8 @@ PHP-DEL rejects these configurations:
 
 - Missing `dirs`
 - A non-array `dirs` value
+- A `dirs` entry that is absolute, does not exist, is not a directory, or
+  cannot be accessed
 - A non-array `extensions` value
 - Invalid JSON
 - A missing or unreadable `php-del.json`

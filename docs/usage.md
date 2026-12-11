@@ -99,8 +99,9 @@ invalid `ignore` pairs or placement.
 A file that contains `php-del` but is not valid UTF-8 is reported as
 `PDEL014` and makes validation exit with status `2`, because its markers
 cannot be checked. Files without any `php-del` text are not affected.
-A file or directory that cannot be read is reported as `PDEL013` and also
-makes validation exit with status `2`.
+A file or directory that cannot be read (including a directory whose entries
+cannot be inspected, or a broken symbolic link) is reported as `PDEL013` and
+also makes validation exit with status `2`.
 
 Do not combine `--validate` with `--flag`, `--list-flags`, or `--dry-run`.
 
@@ -136,16 +137,23 @@ Line endings are preserved, including `\r\n`.
 
 Files and directories that cannot be scanned are reported before processing,
 and the remaining files are still processed. This covers files that look like
-they contain markers but are not valid UTF-8, and files or directories that
-cannot be read:
+they contain markers but are not valid UTF-8, files or directories that
+cannot be read, directories whose entries cannot be inspected (readable but
+not searchable), and broken symbolic links to files with a configured
+extension:
 
 ```text
 [WARNING] Skipped /path/to/file.php: Malformed UTF-8 characters, possibly incorrectly encoded
-[WARNING] Skipped /path/to/Locked.php: unable to read file
-[WARNING] Skipped /path/to/private: unable to read directory
+[WARNING] Skipped /path/to/Locked.php: unable to read file (Permission denied)
+[WARNING] Skipped /path/to/private: unable to read directory (Permission denied)
+[WARNING] Skipped /path/to/listed-only: unable to access directory entries (Permission denied)
+[WARNING] Skipped /path/to/Moved.php: broken symbolic link
 ```
 
 Convert such files to UTF-8 or fix their permissions before running PHP-DEL.
+Skipped paths are warnings: they do not change the exit code of a normal run,
+so check the output when automating `--list-flags` or `--flag`. `--validate`
+reports the same paths as errors (exit status `2`).
 
 ## Exit Codes
 

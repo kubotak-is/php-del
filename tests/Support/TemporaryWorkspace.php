@@ -50,9 +50,28 @@ trait TemporaryWorkspace
         }
     }
 
+    /**
+     * Make a directory listable but not searchable (mode 0444), so its
+     * entries can be named but not inspected. Skips the test when the
+     * current user can still inspect them (for example when running as root).
+     */
+    private function makeUnsearchable(string $dir): void
+    {
+        $entries = array_values(array_diff((array) scandir($dir), ['.', '..']));
+        chmod($dir, 0o444);
+        $this->unreadablePaths[] = $dir;
+        clearstatcache();
+
+        if ($entries === [] || file_exists($dir . '/' . $entries[0])) {
+            self::markTestSkipped('File permissions are not enforced for the current user (for example root).');
+        }
+    }
+
     private function removeWorkspace(): void
     {
-        foreach ($this->unreadablePaths as $path) {
+        // Restore in reverse order so that a locked parent is reopened before
+        // the paths below it.
+        foreach (array_reverse($this->unreadablePaths) as $path) {
             @chmod($path, 0o755);
         }
         $this->unreadablePaths = [];

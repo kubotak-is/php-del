@@ -87,7 +87,8 @@ docker compose run --rm php82 composer update --with-all-dependencies
 - `tests/expect`: exact expected rewrite output
 - `tests/Support`: shared helpers such as the `TemporaryWorkspace` trait,
   which runs a test inside an isolated temporary working directory.
-  `makeUnreadable()` removes a path's permissions for the test and skips it
+  `makeUnreadable()` removes a path's permissions (and `makeUnsearchable()`
+  leaves a directory listable but not searchable) for the test and skips it
   when they are not enforced (for example when running as root, as the
   Docker images do); run PHPUnit with `docker compose run --user 1000:1000`
   to exercise those tests locally. CI runs them as a regular user.

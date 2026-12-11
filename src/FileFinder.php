@@ -105,22 +105,35 @@ readonly class FileFinder
         array &$visited
     ): Generator
     {
+        $report = static function (string $path, string $reason) use ($onUnreadable): void {
+            if ($onUnreadable !== null) {
+                $onUnreadable($path, $reason);
+            }
+        };
         $real = realpath($dir);
 
-        if ($real === false || isset($visited[$real]) || !is_dir($real)) {
+        if ($real !== false && isset($visited[$real])) {
+            return;
+        }
+
+        if ($real === false || !is_dir($real)) {
+            $report($dir, 'directory does not exist');
             return;
         }
 
         $visited[$real] = true;
+        error_clear_last();
         // The failure is reported below, so the PHP warning is redundant.
         $names = @scandir($dir);
 
         if ($names === false) {
-            if ($onUnreadable !== null) {
-                $onUnreadable($dir, 'unable to read directory');
-            }
+            $report($dir, FilesystemError::describe('unable to read directory'));
             return;
         }
+
+        // Entries that were listed but cannot be inspected, typically because
+        // the directory is readable but not searchable (no execute bit).
+        $inaccessible = false;
 
         foreach ($names as $name) {
             if ($name === '' || $name[0] === '.') {
@@ -138,13 +151,31 @@ readonly class FileFinder
                 continue;
             }
 
-            if (!is_file($item)) {
+            $wanted = isset($extensions[pathinfo($item, PATHINFO_EXTENSION)]);
+
+            if (is_file($item)) {
+                if ($wanted) {
+                    yield $item;
+                }
                 continue;
             }
 
-            if (isset($extensions[pathinfo($item, PATHINFO_EXTENSION)])) {
-                yield $item;
+            if (is_link($item)) {
+                // A dangling link to a file that would have been scanned.
+                if ($wanted && !file_exists($item)) {
+                    $report($item, 'broken symbolic link');
+                }
+                continue;
             }
+
+            if (!file_exists($item)) {
+                $inaccessible = true;
+            }
+            // Anything else (FIFO, socket, device) is not a source file.
+        }
+
+        if ($inaccessible) {
+            $report($dir, 'unable to access directory entries (Permission denied)');
         }
     }
 }
