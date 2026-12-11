@@ -20,6 +20,8 @@ final class ConfigFactoryTest extends TestCase
 
     public function testLoadsConfigurationFromCurrentWorkingDirectory(): void
     {
+        mkdir($this->workspace . '/app');
+        mkdir($this->workspace . '/resources');
         $this->putConfig(['dirs' => ['app', 'resources'], 'extensions' => ['php', 'css']]);
 
         $config = ConfigFactory::make();
@@ -33,7 +35,7 @@ final class ConfigFactoryTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Unable to read configuration');
 
-        @ConfigFactory::make();
+        ConfigFactory::make();
     }
 
     public function testInvalidJsonIsRejected(): void
@@ -51,6 +53,28 @@ final class ConfigFactoryTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('root must be an object');
+
+        ConfigFactory::make();
+    }
+
+    public function testMissingConfiguredDirectoryIsRejected(): void
+    {
+        $this->put('src/a.php', "<?php\n");
+        $this->putConfig(['dirs' => ['src', 'scr']]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Configured directory does not exist: scr');
+
+        ConfigFactory::make();
+    }
+
+    public function testConfiguredFileInsteadOfDirectoryIsRejected(): void
+    {
+        $this->put('src.php', "<?php\n");
+        $this->putConfig(['dirs' => ['src.php']]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Configured directory does not exist: src.php');
 
         ConfigFactory::make();
     }

@@ -10,7 +10,8 @@ class ConfigFactory
     public static function make(): Config
     {
         $path = getcwd() . "/php-del.json";
-        $json = file_get_contents($path);
+        // Reported by the exception below, so the PHP warning is redundant.
+        $json = @file_get_contents($path);
 
         if ($json === false) {
             throw new \RuntimeException("Unable to read configuration: {$path}");
@@ -28,6 +29,14 @@ class ConfigFactory
             throw new \InvalidArgumentException('The configuration root must be an object.');
         }
 
-        return new Config($arr);
+        $config = new Config($arr);
+
+        foreach ($config->getDirs() as $dir) {
+            if (!is_dir(getcwd() . '/' . $dir)) {
+                throw new \InvalidArgumentException("Configured directory does not exist: {$dir}");
+            }
+        }
+
+        return $config;
     }
 }

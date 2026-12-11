@@ -66,6 +66,31 @@ final class FinderIsolatedTest extends TestCase
         self::assertTrue($finder->getFlagList()->empty());
     }
 
+    public function testUnreadableFileIsReportedAsSkippedAndOthersAreScanned(): void
+    {
+        $locked = $this->put('src/a.php', "<?php\n// php-del line hidden\n");
+        $this->put('src/b.php', "<?php\n// php-del line visible\n");
+        $this->makeUnreadable($locked);
+
+        $finder = $this->findFlags();
+
+        self::assertSame([$locked => 'unable to read file'], $finder->getSkippedFiles());
+        self::assertTrue($finder->getFlagList()->has('visible'));
+    }
+
+    public function testUnreadableDirectoryIsReportedAsSkipped(): void
+    {
+        $this->put('src/locked/a.php', "<?php\n// php-del line hidden\n");
+        $this->put('src/b.php', "<?php\n// php-del line visible\n");
+        $this->makeUnreadable($this->workspace . '/src/locked');
+
+        $finder = $this->findFlags();
+
+        self::assertSame(['unable to read directory'], array_values($finder->getSkippedFiles()));
+        self::assertStringEndsWith('src/locked', (string) array_key_first($finder->getSkippedFiles()));
+        self::assertTrue($finder->getFlagList()->has('visible'));
+    }
+
     private function findFlags(): Finder
     {
         $finder = new Finder(new Config(['dirs' => ['src']]));

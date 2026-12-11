@@ -32,8 +32,31 @@ trait TemporaryWorkspace
         return $this->workspace;
     }
 
+    /** @var list<string> */
+    private array $unreadablePaths = [];
+
+    /**
+     * Remove all permissions from a file or directory. Skips the test when the
+     * current user can still read it (for example when running as root).
+     */
+    private function makeUnreadable(string $path): void
+    {
+        chmod($path, 0);
+        $this->unreadablePaths[] = $path;
+        clearstatcache();
+
+        if (is_readable($path)) {
+            self::markTestSkipped('File permissions are not enforced for the current user (for example root).');
+        }
+    }
+
     private function removeWorkspace(): void
     {
+        foreach ($this->unreadablePaths as $path) {
+            @chmod($path, 0o755);
+        }
+        $this->unreadablePaths = [];
+
         if ($this->originalCwd !== '') {
             chdir($this->originalCwd);
         }

@@ -22,7 +22,10 @@ required whenever the CLI runs.
 
 ## `dirs`
 
-`dirs` is required and must be an array of directory paths.
+`dirs` is required and must be an array of directory paths. Every listed
+directory must exist; otherwise PHP-DEL prints
+`[ERROR] Configured directory does not exist: <dir>` and exits with status `2`
+in every mode, so a typo cannot silently turn into an empty scan.
 
 ```json
 {

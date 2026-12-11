@@ -22,19 +22,22 @@ readonly class FileFinder
      *
      * Entries whose names start with "." are skipped. Directory names are
      * used literally (no glob expansion), and each real directory is visited
-     * at most once, so symbolic-link cycles terminate.
+     * at most once, so symbolic-link cycles terminate. A directory that
+     * cannot be listed is reported through $onUnreadable instead of being
+     * skipped silently.
      *
      * @param (callable(string): void)|null $onPath
+     * @param (callable(string, string): void)|null $onUnreadable receives the path and the reason
      * @return Generator<int, string>
      */
-    public function findFiles(?callable $onPath = null): Generator
+    public function findFiles(?callable $onPath = null, ?callable $onUnreadable = null): Generator
     {
         $extensions = array_fill_keys($this->config->getExtensions(), true);
         /** @var array<string, true> $visited */
         $visited = [];
 
         foreach ($this->rootDirs() as $dir) {
-            yield from $this->walk($dir, $extensions, $onPath, $visited);
+            yield from $this->walk($dir, $extensions, $onPath, $onUnreadable, $visited);
         }
     }
 
@@ -90,10 +93,17 @@ readonly class FileFinder
     /**
      * @param array<string, true> $extensions
      * @param (callable(string): void)|null $onPath
+     * @param (callable(string, string): void)|null $onUnreadable
      * @param array<string, true> $visited
      * @return Generator<int, string>
      */
-    private function walk(string $dir, array $extensions, ?callable $onPath, array &$visited): Generator
+    private function walk(
+        string $dir,
+        array $extensions,
+        ?callable $onPath,
+        ?callable $onUnreadable,
+        array &$visited
+    ): Generator
     {
         $real = realpath($dir);
 
@@ -102,9 +112,13 @@ readonly class FileFinder
         }
 
         $visited[$real] = true;
-        $names = scandir($dir);
+        // The failure is reported below, so the PHP warning is redundant.
+        $names = @scandir($dir);
 
         if ($names === false) {
+            if ($onUnreadable !== null) {
+                $onUnreadable($dir, 'unable to read directory');
+            }
             return;
         }
 
@@ -120,7 +134,7 @@ readonly class FileFinder
             }
 
             if (is_dir($item)) {
-                yield from $this->walk($item, $extensions, $onPath, $visited);
+                yield from $this->walk($item, $extensions, $onPath, $onUnreadable, $visited);
                 continue;
             }
 

@@ -99,6 +99,8 @@ invalid `ignore` pairs or placement.
 A file that contains `php-del` but is not valid UTF-8 is reported as
 `PDEL014` and makes validation exit with status `2`, because its markers
 cannot be checked. Files without any `php-del` text are not affected.
+A file or directory that cannot be read is reported as `PDEL013` and also
+makes validation exit with status `2`.
 
 Do not combine `--validate` with `--flag`, `--list-flags`, or `--dry-run`.
 
@@ -132,22 +134,26 @@ file in place when the directory is not writable, when the file has other hard
 links, or when the new file would not keep the original owner and group.
 Line endings are preserved, including `\r\n`.
 
-Files that look like they contain markers but cannot be scanned (typically
-because they are not valid UTF-8) are reported before processing:
+Files and directories that cannot be scanned are reported before processing,
+and the remaining files are still processed. This covers files that look like
+they contain markers but are not valid UTF-8, and files or directories that
+cannot be read:
 
 ```text
 [WARNING] Skipped /path/to/file.php: Malformed UTF-8 characters, possibly incorrectly encoded
+[WARNING] Skipped /path/to/Locked.php: unable to read file
+[WARNING] Skipped /path/to/private: unable to read directory
 ```
 
-Convert such files to UTF-8 before running PHP-DEL.
+Convert such files to UTF-8 or fix their permissions before running PHP-DEL.
 
 ## Exit Codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Deletion completed, flags were listed, or no matching flag was found. |
-| `1` | A flag passed with `--flag` does not exist. |
-| `2` | `php-del.json` is missing, unreadable, or invalid. |
+| `1` | A flag passed with `--flag` is missing or does not exist. |
+| `2` | `php-del.json` is missing, unreadable, or invalid, or a configured directory does not exist. |
 
 Validation uses:
 
