@@ -69,6 +69,7 @@ preserve compatibility with all four.
 - `src/File/`: typed `ArrayIterator` wrappers for discovered file paths.
 - `tests/actual/`: source fixtures supplied to the parser/rewriter.
 - `tests/expect/`: byte-sensitive expected rewrite results.
+- `tests/Support/`: shared test helpers (temporary workspace).
 - `docs/configuration.md`: `php-del.json` schema, path resolution, and scope.
 - `docs/markers.md`: common marker semantics and matching constraints.
 - `docs/usage.md`: safe CLI workflow, output, and troubleshooting.
@@ -115,9 +116,25 @@ success, `1` for marker errors, or `2` when validation cannot complete.
   unknown flag must exit `1`. `--list-flags` prints names and counts, then
   exits `0`. Decorative TTY output (`blink()`) is suppressed in these modes.
 - `main(): int` returns the exit code and `php-del` propagates it via
-  `exit()`. Only flag resolution affects the code (`0` success, `1` unknown
-  flag) during normal deletion; per-file failures are reported but keep the
-  overall code `0`.
+  `exit()`. During normal deletion the code is `0` on success, `1` for an
+  unknown flag, and `2` when `php-del.json` cannot be loaded; per-file
+  failures are reported but keep the overall code `0`.
+- `Application` accepts an optional `argv` list (defaulting to
+  `$_SERVER['argv']`); pass the same list to CLImate's `defined()` because it
+  otherwise re-reads the global argv. `tests/Unit/ApplicationTest.php` uses
+  this with a CLImate `Buffer` writer to test the CLI in-process.
+- Comment classes and `Rewriter` work with byte offsets and detect lines by
+  `"\n"` (never `PHP_EOL`). A `"\r\n"` break is removed as a unit, so CRLF
+  files keep CRLF endings; `RewriterTest` checks every fixture in CRLF form.
+- Rewrites are written atomically (temporary sibling file + `rename`),
+  preserving permission bits and writing through symbolic links. When the
+  directory is not writable, the file has other hard links, or the owner/group
+  would change, the file is overwritten in place instead.
+- `FileFinder` skips dot-prefixed entries, treats configured paths literally
+  (no glob expansion), and visits each real directory once.
+- A file that contains `php-del` but fails UTF-8 regex matching must be
+  reported (Finder: skipped-file warning; `--validate`: `PDEL014`), never
+  silently treated as marker-free.
 - `--validate` must remain non-interactive and non-destructive. It cannot be
   combined with `--flag`, `--list-flags`, or `--dry-run`.
 
@@ -132,6 +149,10 @@ success, `1` for marker errors, or `2` when validation cannot complete.
   Blade, CSS, and AltCSS behavior unless the change is conclusively isolated.
 - Add or update both `tests/actual` and `tests/expect` fixtures for rewrite
   behavior. Add exception fixtures when validating malformed pairs.
+- Use the `TemporaryWorkspace` trait (`tests/Support/`) for tests that need
+  files on disk or depend on `getcwd()`; it isolates and cleans up a
+  temporary working directory. Run `composer dump-autoload` after adding
+  files under `tests/` because they are classmap-autoloaded.
 - Keep tests deterministic and non-interactive; test `Finder`, `Deleter`, and
   `Rewriter` directly rather than driving the CLImate prompt. End-to-end CLI
   behavior may be tested by running `php-del` as a subprocess with `--flag` /

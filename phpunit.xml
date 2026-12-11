@@ -4,7 +4,14 @@
         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.5/phpunit.xsd"
         bootstrap="vendor/autoload.php"
         cacheDirectory=".phpunit.cache"
-        colors="true">
+        colors="true"
+        failOnWarning="true"
+        failOnRisky="true"
+        failOnDeprecation="true"
+        failOnPhpunitDeprecation="true"
+        beStrictAboutOutputDuringTests="true"
+        displayDetailsOnTestsThatTriggerWarnings="true"
+        displayDetailsOnTestsThatTriggerDeprecations="true">
     <source>
         <include>
             <directory suffix=".php">src</directory>

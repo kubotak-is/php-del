@@ -8,79 +8,64 @@ use PHPDel\Exception\SandWitchCommentException;
 
 abstract class SandWitchComment extends Comment
 {
-    protected string $startPhrase;
-    protected string $endPhrase;
-    private bool $foundStart = false;
-    private bool $foundEnd = false;
+    protected string $startPhrase = '';
+    protected string $endPhrase = '';
+    /** Byte offset where the start comment itself begins. */
+    protected int $startPhrasePosition = 0;
+    /** Byte offset where the end comment itself begins. */
+    protected int $endPhrasePosition = 0;
 
-    public function __construct(string $target, CommentPattern $commentPattern)
+    public function __construct(string $target, CommentPattern $commentPattern, int $offset = 0)
     {
-        parent::__construct($target, $commentPattern);
-        $this->setStart();
-        $this->setEnd();
-        $this->setFound();
-    }
+        parent::__construct($target, $commentPattern, $offset);
 
-    private function setStart(): void
-    {
-        $matches = [];
-        $result = preg_match($this->matchStartPattern(), $this->target, $matches, PREG_OFFSET_CAPTURE);
-        if ($result === 1) {
-            $this->foundStart = true;
-            $this->startPhrase = $matches[0][0];
-            $this->setStartPosition();
+        $start = $this->match($this->matchStartPattern());
+        $end = $this->match($this->matchEndPattern());
+
+        if ($start === null) {
+            if ($end !== null) {
+                throw new SandWitchCommentException("There is an end comment, but no start.");
+            }
+
+            return;
         }
-    }
 
-    private function setEnd(): void
-    {
-        $matches = [];
-        $result = preg_match($this->matchEndPattern(), $this->target, $matches, PREG_OFFSET_CAPTURE);
-        if ($result === 1) {
-            $this->foundEnd = true;
-            $this->endPhrase = $matches[0][0];
-            $this->setEndPosition();
-        }
-    }
-
-    private function setFound(): void
-    {
-        if ($this->foundStart && !$this->foundEnd) {
+        if ($end === null) {
             throw new SandWitchCommentException("There is a start comment, but no end.");
         }
-        if (!$this->foundStart && $this->foundEnd) {
-            throw new SandWitchCommentException("There is an end comment, but no start.");
+
+        [$this->startPhrase, $this->startPhrasePosition] = $start;
+        [$this->endPhrase, $this->endPhrasePosition] = $end;
+
+        if ($this->endPhrasePosition < $this->startPhrasePosition) {
+            throw new SandWitchCommentException("There is an end comment before its start comment.");
         }
-        $this->found = $this->foundStart;
+
+        $this->found = true;
+        $this->startPosition = $this->calculateStartPosition();
+        $this->endPosition = $this->endPhrasePosition + strlen($this->endPhrase);
     }
 
-    protected function setStartPosition(): void
+    /**
+     * When only whitespace precedes the start comment on its line, the
+     * deletion begins at the preceding line break so that the whole line
+     * disappears. A "\r\n" line break is consumed as a unit.
+     */
+    private function calculateStartPosition(): int
     {
-        $targetBefore = (string) mb_strstr($this->target, $this->startPhrase, true);
-        // 対象コメント以前に最初に現れる改行までの位置(A)
-        $charUpToPhpEolPosition = (int) mb_strrpos($targetBefore, PHP_EOL);
-        // (A)からコメントまでの文字を抽出(B)
-        $fromLettersUpToPhpEolToComments = mb_substr($this->target, $charUpToPhpEolPosition, mb_strlen($targetBefore) - $charUpToPhpEolPosition);
-        // (B)に改行および空白文字以外が存在するかチェック
-        $charOtherThanPhpEol = mb_strlen(trim($fromLettersUpToPhpEolToComments, " \t\n\r"));
-        $startPosition = mb_strpos($this->target, $this->startPhrase);
+        $newline = $this->lastNewlineBefore($this->startPhrasePosition);
+        $lineStart = $newline === false ? 0 : $newline;
+        $leading = substr($this->target, $lineStart, $this->startPhrasePosition - $lineStart);
 
-        if ($startPosition === false) {
-            throw new \RuntimeException('Unable to locate start comment.');
+        if (trim($leading, " \t\n\r") !== '') {
+            return $this->startPhrasePosition;
         }
 
-        $this->startPosition = $charOtherThanPhpEol === 0 ? $charUpToPhpEolPosition : $startPosition;
-    }
-
-    protected function setEndPosition(): void
-    {
-        $endPosition = mb_strpos($this->target, $this->endPhrase);
-
-        if ($endPosition === false) {
-            throw new \RuntimeException('Unable to locate end comment.');
+        if ($newline !== false && $newline > 0 && $this->target[$newline - 1] === "\r") {
+            return $newline - 1;
         }
 
-        $this->endPosition = $endPosition + mb_strlen($this->endPhrase);
+        return $lineStart;
     }
 
     abstract protected function matchStartPattern(): string;

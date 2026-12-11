@@ -76,6 +76,55 @@ final class ValidatorTest extends TestCase
         );
     }
 
+    public function testPassesThroughInvalidMarkers(): void
+    {
+        $diagnostics = $this->validator->validate('src/file.php', [
+            new Marker(Marker::INVALID, null, 3, 7, 30, 'PDEL006', 'invalid flag "a/b"'),
+        ]);
+
+        self::assertSame(['src/file.php:3:7 [PDEL006] invalid flag "a/b"'], array_map(
+            static fn ($diagnostic): string => (string) $diagnostic,
+            $diagnostics
+        ));
+    }
+
+    public function testReportsIgnoreStartOutsideBlock(): void
+    {
+        $diagnostics = $this->validator->validate('src/file.php', [
+            $this->marker(Marker::IGNORE_START, null, 1),
+            $this->marker(Marker::IGNORE_END, null, 2),
+        ]);
+
+        self::assertSame(['PDEL009', 'PDEL009'], array_map(
+            static fn ($diagnostic): string => $diagnostic->id,
+            $diagnostics
+        ));
+    }
+
+    public function testFlagsAreComparedCaseInsensitively(): void
+    {
+        $diagnostics = $this->validator->validate('src/file.php', [
+            $this->marker(Marker::START, 'Legacy', 1),
+            $this->marker(Marker::END, 'legacy', 2),
+        ]);
+
+        self::assertSame([], $diagnostics);
+    }
+
+    public function testDiagnosticsAreSortedByPosition(): void
+    {
+        $diagnostics = $this->validator->validate('src/file.php', [
+            $this->marker(Marker::START, 'open', 1),
+            $this->marker(Marker::END, 'orphan', 2),
+            new Marker(Marker::INVALID, null, 3, 1, 3, 'PDEL011', 'unknown php-del marker'),
+        ]);
+
+        self::assertSame([1, 2, 3], array_map(
+            static fn ($diagnostic): int => $diagnostic->line,
+            $diagnostics
+        ));
+    }
+
     private function marker(string $type, ?string $flag, int $line): Marker
     {
         return new Marker($type, $flag, $line, 1, $line);

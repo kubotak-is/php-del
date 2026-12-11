@@ -55,8 +55,9 @@ The start marker, enclosed content, and end marker are removed. Markers may
 also appear next to inline expressions, but placing them on dedicated lines
 is easier to review.
 
-Every start marker must have an end marker. If either side is missing,
-PHP-DEL reports an error and does not write that file.
+Every start marker must have an end marker. If either side is missing, or
+the end marker appears before its start marker, PHP-DEL reports an error and
+does not write that file.
 
 Do not nest blocks with the same flag. The implementation processes the
 first matching start and end comments repeatedly and does not model a nested

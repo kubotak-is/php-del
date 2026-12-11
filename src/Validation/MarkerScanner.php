@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace PHPDel\Validation;
 
+use PHPDel\Exception\InvalidEncodingException;
 use PHPDel\Exception\UndefinedExtensionException;
 
 class MarkerScanner
@@ -12,7 +13,21 @@ class MarkerScanner
      */
     public function scan(string $filePath, string $text): array
     {
-        $comments = $this->comments($filePath, $text);
+        // Resolve the extension first so unsupported files are always reported,
+        // then skip the comment extraction (notably token_get_all) for the
+        // common case of a file without any marker.
+        $extractor = $this->extractor($filePath);
+
+        if (stripos($text, 'php-del') === false) {
+            return [];
+        }
+
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            throw new InvalidEncodingException('file contains php-del markers but is not valid UTF-8');
+        }
+
+        $comments = $extractor($text);
+        $lineStarts = $this->lineStarts($text);
         $markers = [];
 
         foreach ($comments as [$comment, $commentOffset]) {
@@ -25,7 +40,7 @@ class MarkerScanner
 
             foreach ($matches[0] as $match) {
                 $offset = $commentOffset + $match[1];
-                [$line, $column] = $this->position($text, $offset);
+                [$line, $column] = $this->position($text, $lineStarts, $offset);
                 $tail = mb_substr($comment, $this->byteOffsetToCharacterOffset($comment, $match[1]));
                 $markers[] = $this->parse($tail, $line, $column, $offset);
             }
@@ -37,18 +52,21 @@ class MarkerScanner
     }
 
     /**
-     * @return list<array{string, int}>
+     * @return callable(string): list<array{string, int}>
      */
-    private function comments(string $filePath, string $text): array
+    private function extractor(string $filePath): callable
     {
         if (str_ends_with($filePath, '.blade.php')) {
-            return $this->regexComments('/{{--.*?--}}/su', $text);
+            return fn (string $text): array => $this->regexComments('/{{--.*?--}}/su', $text);
         }
 
         return match (pathinfo($filePath, PATHINFO_EXTENSION)) {
-            'php' => $this->phpComments($text),
-            'css' => $this->regexComments('/\/\*.*?\*\//su', $text),
-            'sass', 'scss', 'stylus' => $this->regexComments('/\/\*.*?\*\/|\/\/[^\r\n]*/su', $text),
+            'php' => $this->phpComments(...),
+            'css' => fn (string $text): array => $this->regexComments('/\/\*.*?\*\//su', $text),
+            'sass', 'scss', 'stylus' => fn (string $text): array => $this->regexComments(
+                '/\/\*.*?\*\/|\/\/[^\r\n]*/su',
+                $text
+            ),
             default => throw new UndefinedExtensionException(
                 pathinfo($filePath, PATHINFO_EXTENSION) . ' is undefined extension.'
             ),
@@ -84,18 +102,18 @@ class MarkerScanner
         $matches = [];
         $result = preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
 
-        if ($result === false || $result === 0) {
-            return [];
+        if ($result === false) {
+            throw new \RuntimeException('Unable to scan comments: ' . preg_last_error_msg());
         }
 
-        return $matches[0];
+        return $result === 0 ? [] : $matches[0];
     }
 
     private function parse(string $tail, int $line, int $column, int $offset): Marker
     {
         $body = mb_substr($tail, mb_strlen('php-del'));
         $body = (string) preg_replace('/(?:\*\/|--}})\s*$/u', '', $body);
-        $body = (string) preg_replace('/(?:^|\R)[ \t]*\*[ \t]?/u', '$1', $body);
+        $body = (string) preg_replace('/(^|\R)[ \t]*\*[ \t]?/u', '$1', $body);
         $tokens = preg_split('/[ \t　\r\n]+/u', trim($body));
         $tokens = $tokens === false ? [] : array_values(array_filter($tokens, static fn (string $v): bool => $v !== ''));
         $command = isset($tokens[0]) ? mb_strtolower($tokens[0]) : '';
@@ -150,16 +168,46 @@ class MarkerScanner
     }
 
     /**
+     * Byte offsets at which each line starts (line 1 starts at 0).
+     *
+     * @return non-empty-list<int>
+     */
+    private function lineStarts(string $text): array
+    {
+        $starts = [0];
+        $offset = 0;
+
+        while (($newline = strpos($text, "\n", $offset)) !== false) {
+            $offset = $newline + 1;
+            $starts[] = $offset;
+        }
+
+        return $starts;
+    }
+
+    /**
+     * @param non-empty-list<int> $lineStarts
      * @return array{int, int}
      */
-    private function position(string $text, int $offset): array
+    private function position(string $text, array $lineStarts, int $offset): array
     {
-        $before = substr($text, 0, $offset);
-        $line = substr_count($before, "\n") + 1;
-        $lastNewline = strrpos($before, "\n");
-        $lineText = $lastNewline === false ? $before : substr($before, $lastNewline + 1);
+        // Binary search for the last line start that is <= $offset.
+        $low = 0;
+        $high = count($lineStarts) - 1;
 
-        return [$line, mb_strlen($lineText) + 1];
+        while ($low < $high) {
+            $mid = intdiv($low + $high + 1, 2);
+
+            if ($lineStarts[$mid] <= $offset) {
+                $low = $mid;
+            } else {
+                $high = $mid - 1;
+            }
+        }
+
+        $lineText = substr($text, $lineStarts[$low], $offset - $lineStarts[$low]);
+
+        return [$low + 1, mb_strlen($lineText) + 1];
     }
 
     private function byteOffsetToCharacterOffset(string $text, int $byteOffset): int

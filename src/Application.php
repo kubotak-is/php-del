@@ -12,7 +12,11 @@ use PHPDel\Validation\ValidationRunner;
 
 class Application
 {
-    public function __construct(private readonly CLImate $cli)
+    /**
+     * @param list<string>|null $argv Command-line arguments including the
+     *                                script name; defaults to $_SERVER['argv'].
+     */
+    public function __construct(private readonly CLImate $cli, private readonly ?array $argv = null)
     {
         $this->initCli();
     }
@@ -45,7 +49,7 @@ class Application
                 'noValue'     => true,
             ],
         ]);
-        $this->cli->arguments->parse();
+        $this->cli->arguments->parse($this->argv);
     }
 
     private function help(): bool
@@ -81,7 +85,7 @@ class Application
 
     private function hasSelectedFlagArgument(): bool
     {
-        return $this->cli->arguments->defined('flag');
+        return $this->cli->arguments->defined('flag', $this->argv);
     }
 
     public function main(): int
@@ -95,7 +99,12 @@ class Application
             return $this->validate();
         }
 
-        $config = ConfigFactory::make();
+        try {
+            $config = ConfigFactory::make();
+        } catch (\Throwable $throwable) {
+            $this->cli->error('[ERROR] ' . $throwable->getMessage());
+            return 2;
+        }
 
         $spinner = null;
 
@@ -110,6 +119,10 @@ class Application
 
         if ($spinner !== null) {
             $this->cli->out('');
+        }
+
+        foreach ($finder->getSkippedFiles() as $file => $reason) {
+            $this->cli->error("[WARNING] Skipped {$file}: {$reason}");
         }
 
         $flagList = $finder->getFlagList();
@@ -156,11 +169,7 @@ class Application
                 }
 
                 if (!$this->isDryRun()) {
-                    $result = file_put_contents($file, $text);
-
-                    if ($result === false) {
-                        throw new \RuntimeException("File Put Contents Error.");
-                    }
+                    $this->writeFile($file, $text);
                 }
                 $this->cli->backgroundGreen($file . "({$rewriter->count()})");
             } catch (\Throwable $throwable) {
@@ -261,12 +270,85 @@ class Application
         return $input->prompt();
     }
 
+    /**
+     * Replace the file atomically when that keeps the file's identity: write a
+     * sibling temporary file, then rename it over the original, so an
+     * interrupted run leaves either the old or the new content.
+     *
+     * A rename creates a new inode, so it is only used when the temporary file
+     * lands in the same directory, has the same owner and group, and the
+     * original has no other hard links. Otherwise the file is overwritten in
+     * place, exactly as before atomic writes were introduced.
+     */
+    private function writeFile(string $file, string $text): void
+    {
+        // Write through symbolic links, as file_put_contents() would.
+        $real = realpath($file);
+        $file = $real === false ? $file : $real;
+        $directory = dirname($file);
+
+        // tempnam() silently falls back to the system temporary directory
+        // (with a notice) when $directory is not writable; that case is
+        // detected below and handled by the in-place write.
+        $temporary = @tempnam($directory, '.php-del-');
+
+        if ($temporary === false) {
+            $this->overwriteInPlace($file, $text);
+            return;
+        }
+
+        try {
+            if (!$this->canReplaceWith($file, $temporary, $directory)) {
+                $this->overwriteInPlace($file, $text);
+                return;
+            }
+
+            if (file_put_contents($temporary, $text) !== strlen($text)) {
+                throw new \RuntimeException("Unable to write temporary file for: {$file}");
+            }
+
+            $permissions = fileperms($file);
+
+            if ($permissions === false || !chmod($temporary, $permissions & 0o7777)) {
+                throw new \RuntimeException("Unable to preserve permissions of: {$file}");
+            }
+
+            if (!rename($temporary, $file)) {
+                throw new \RuntimeException("Unable to replace file: {$file}");
+            }
+        } finally {
+            if (file_exists($temporary) && !unlink($temporary)) {
+                $this->cli->error("[WARNING] Unable to remove temporary file: {$temporary}");
+            }
+        }
+    }
+
+    private function canReplaceWith(string $file, string $temporary, string $directory): bool
+    {
+        $original = stat($file);
+        $candidate = stat($temporary);
+
+        return $original !== false
+            && $candidate !== false
+            && realpath(dirname($temporary)) === realpath($directory)
+            && $original['nlink'] === 1
+            && $original['uid'] === $candidate['uid']
+            && $original['gid'] === $candidate['gid'];
+    }
+
+    private function overwriteInPlace(string $file, string $text): void
+    {
+        if (file_put_contents($file, $text) !== strlen($text)) {
+            throw new \RuntimeException("Unable to write file: {$file}");
+        }
+    }
+
     private function readFile(string $file): string
     {
         $text = file_get_contents($file);
 
         if ($text === false) {
-            throw new \RuntimeException("File Get Contents Error.");
+            throw new \RuntimeException("Unable to read file: {$file}");
         }
 
         return $text;

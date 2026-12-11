@@ -225,6 +225,77 @@ final class ApplicationE2ETest extends TestCase
         self::assertStringContainsString('validation passed: 0 files, 0 markers', $result['output']);
     }
 
+    public function testDryRunLeavesWholeWorkspaceUntouched(): void
+    {
+        $this->writeConfig();
+        $this->copyActual('flag_a/FlagA.php');
+        $this->write('Delete.php', "<?php\n/** php-del file flag_a */\n");
+        $this->write('Broken.php', "<?php\n// php-del start flag_a\n");
+        $before = $this->snapshot();
+
+        $result = $this->runCli(['--flag=flag_a', '--dry-run']);
+
+        self::assertSame(0, $result['exit']);
+        self::assertStringContainsString('Delete.php(delete)', $result['output']);
+        self::assertStringContainsString('FlagA.php(', $result['output']);
+        self::assertSame($before, $this->snapshot());
+    }
+
+    public function testValidateNeverModifiesWorkspace(): void
+    {
+        $this->writeConfig();
+        $this->copyActual('flag_a/FlagA.php');
+        $this->write('Delete.php', "<?php\n/** php-del file flag_a */\n");
+        $this->write('Broken.php', "<?php\n// php-del start flag_a\n");
+        $before = $this->snapshot();
+
+        $result = $this->runCli(['--validate']);
+
+        self::assertSame(1, $result['exit']);
+        self::assertSame($before, $this->snapshot());
+    }
+
+    public function testCrLfFileKeepsCrLfLineEndings(): void
+    {
+        $this->writeConfig();
+        $this->write('CrLf.php', "<?php\r\n// php-del start legacy\r\n\$old = 1;\r\n// php-del end legacy\r\n\$new = 2;\r\n");
+
+        $result = $this->runCli(['--flag=legacy']);
+
+        self::assertSame(0, $result['exit']);
+        self::assertSame("<?php\r\n\$new = 2;\r\n", $this->read('CrLf.php'));
+    }
+
+    public function testMissingConfigurationExitsWithTwo(): void
+    {
+        $result = $this->runCli(['--list-flags']);
+
+        self::assertSame(2, $result['exit']);
+        self::assertStringContainsString('Unable to read configuration', $result['output']);
+    }
+
+    /**
+     * Hash of every file under the workspace, keyed by relative path.
+     *
+     * @return array<string, string>
+     */
+    private function snapshot(): array
+    {
+        $files = [];
+        $items = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->workspace, FilesystemIterator::SKIP_DOTS)
+        );
+
+        foreach ($items as $item) {
+            /** @var SplFileInfo $item */
+            $files[substr($item->getPathname(), strlen($this->workspace))] = (string) md5_file($item->getPathname());
+        }
+
+        ksort($files);
+
+        return $files;
+    }
+
     /**
      * Run the real php-del executable inside the workspace and capture output.
      *

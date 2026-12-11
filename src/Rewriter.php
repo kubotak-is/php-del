@@ -8,13 +8,14 @@ use PHPDel\Comment\{Pattern\CommentPattern, DeleteComment, IgnoreComment, LineCo
 class Rewriter
 {
     private int $count = 0;
-    private string $text;
 
-    public function __construct(string $text)
+    public function __construct(private readonly string $text)
     {
-        $this->text = $text;
     }
 
+    /**
+     * Number of block and line deletions performed by the last exec() call.
+     */
     public function count(): int
     {
         return $this->count;
@@ -22,52 +23,58 @@ class Rewriter
 
     public function exec(CommentPattern $commentPattern): string
     {
+        $this->count = 0;
         $text = $this->text;
-        // multi line delete
+
+        // Multi-line (block) delete. Every deletion is applied at its exact
+        // position, and the next search resumes where the deletion started:
+        // the text before it has already been searched and is unchanged.
+        $offset = 0;
         while (true) {
-            $deleteComment = new DeleteComment($text, $commentPattern);
+            $deleteComment = new DeleteComment($text, $commentPattern, $offset);
             if ($deleteComment->notfound()) {
                 break;
             }
-            $deleteCode = $deleteComment->targetCode();
-
-            $ignore = $this->ignore($deleteCode, $commentPattern);
-
-            $text = str_replace($deleteCode, $ignore, $text);
+            $start = $deleteComment->startPosition();
+            $replacement = $this->ignore($deleteComment->targetCode(), $commentPattern);
+            $text = substr_replace($text, $replacement, $start, $deleteComment->endPosition() - $start);
+            $offset = $start;
             ++$this->count;
         }
-        // single line delete
+
+        // Single line delete.
+        $offset = 0;
         while (true) {
-            $lineComment = new LineComment($text, $commentPattern);
+            $lineComment = new LineComment($text, $commentPattern, $offset);
             if ($lineComment->notfound()) {
                 break;
             }
-            $deleteCode = $lineComment->targetCode();
-            $text = str_replace($deleteCode, '', $text);
+            $start = $lineComment->startPosition();
+            $text = substr_replace($text, '', $start, $lineComment->endPosition() - $start);
+            $offset = $start;
             ++$this->count;
         }
+
         return $text;
     }
 
+    /**
+     * Collect the code enclosed by ignore markers inside a deleted block.
+     */
     private function ignore(string $text, CommentPattern $commentPattern): string
     {
         $ignore = '';
+        $offset = 0;
         while (true) {
-            /**
-             * コメントを含む開始位置から終了位置までを検索して削除
-             */
-            $ignoreComment = new IgnoreComment($text, $commentPattern);
+            $ignoreComment = new IgnoreComment($text, $commentPattern, $offset);
             if ($ignoreComment->notfound()) {
                 break;
             }
-            $deleteCode = $ignoreComment->targetCode();
-
-            /**
-             * ignoreコメントを除外した、ignoreしたいコードのみを抽出
-             */
             $ignore .= $ignoreComment->ignoreCode();
 
-            $text = str_replace($deleteCode, '', $text);
+            $start = $ignoreComment->startPosition();
+            $text = substr_replace($text, '', $start, $ignoreComment->endPosition() - $start);
+            $offset = $start;
         }
         return $ignore;
     }

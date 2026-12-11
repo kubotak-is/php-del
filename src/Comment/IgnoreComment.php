@@ -15,29 +15,27 @@ class IgnoreComment extends SandWitchComment
         return $this->commentPattern->endMatchPatternAtIgnore();
     }
 
-    private function startPositionWithCode(): int
-    {
-        return (int) mb_strpos($this->targetCode(), $this->startPhrase) + mb_strlen($this->startPhrase);
-    }
-
-    private function endPositionWithCode(): int
-    {
-        $erasedEnd = mb_strstr($this->targetCode(), $this->endPhrase, true);
-
-        if ($erasedEnd === false) {
-            throw new \RuntimeException('Unable to locate ignore end comment.');
-        }
-
-        $eol = mb_strrpos($erasedEnd, PHP_EOL);
-        return $eol === false ? mb_strlen($erasedEnd) : $eol;
-    }
-
+    /**
+     * The code enclosed by the ignore markers, without the markers.
+     *
+     * It begins right after the start comment and ends at the last line break
+     * before the end comment (or at the end comment itself when both are on the
+     * same line). A "\r" preceding that line break is excluded as well.
+     */
     public function ignoreCode(): string
     {
-        return mb_substr(
-            $this->targetCode(),
-            $this->startPositionWithCode(),
-            $this->endPositionWithCode() - $this->startPositionWithCode()
-        );
+        $from = $this->startPhrasePosition + strlen($this->startPhrase);
+        $to = $this->endPhrasePosition;
+        $newline = $this->lastNewlineBefore($this->endPhrasePosition);
+
+        if ($newline !== false && $newline >= $from) {
+            $to = $newline;
+
+            if ($to > $from && $this->target[$to - 1] === "\r") {
+                --$to;
+            }
+        }
+
+        return substr($this->target, $from, $to - $from);
     }
 }

@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+
+use PHPDel\Config;
+use PHPDel\Finder;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Finder tests on generated workspaces, independent of the shared fixtures.
+ */
+final class FinderIsolatedTest extends TestCase
+{
+    use TemporaryWorkspace;
+
+    protected function setUp(): void
+    {
+        $this->createWorkspace();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeWorkspace();
+    }
+
+    public function testCountsFlagsAndTargetsPerFlag(): void
+    {
+        $this->put('src/a.php', "<?php\n// php-del start one\n// php-del end one\n// php-del line two\n");
+        $this->put('src/b.php', "<?php\n// php-del line one\n// php-del line one\n");
+        $this->put('src/plain.php', "<?php\necho 1;\n");
+
+        $finder = $this->findFlags();
+
+        self::assertCount(2, $finder->getTargetFileList());
+        self::assertCount(2, $finder->getTargetFileList('one'));
+        self::assertCount(1, $finder->getTargetFileList('two'));
+        self::assertSame('one (3)', (string) $finder->getFlagList()->offsetGet('one'));
+        self::assertSame('two (1)', (string) $finder->getFlagList()->offsetGet('two'));
+        self::assertSame([], $finder->getSkippedFiles());
+    }
+
+    public function testEndAndIgnoreMarkersDoNotCreateFlags(): void
+    {
+        $this->put('src/a.php', "<?php\n// php-del end only\n// php-del ignore start\n");
+
+        $finder = $this->findFlags();
+
+        self::assertTrue($finder->getFlagList()->empty());
+        self::assertCount(0, $finder->getTargetFileList());
+    }
+
+    public function testMisspelledMarkerIsNotDiscovered(): void
+    {
+        $this->put('src/a.php', "<?php\n// php-dell line typo\n");
+
+        self::assertFalse($this->findFlags()->getFlagList()->has('typo'));
+    }
+
+    public function testInvalidUtf8FileWithMarkersIsReportedAsSkipped(): void
+    {
+        $file = $this->put('src/sjis.php', "<?php\n// \x82\xa0\n// php-del line legacy\n");
+        $this->put('src/sjis-without-markers.php', "<?php\n// \x82\xa0\n");
+
+        $finder = $this->findFlags();
+
+        self::assertSame([$file], array_map('strval', array_keys($finder->getSkippedFiles())));
+        self::assertTrue($finder->getFlagList()->empty());
+    }
+
+    private function findFlags(): Finder
+    {
+        $finder = new Finder(new Config(['dirs' => ['src']]));
+        $finder->findFlag();
+
+        return $finder;
+    }
+}

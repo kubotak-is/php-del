@@ -18,13 +18,23 @@ readonly class FileFinder
     }
 
     /**
+     * Enumerate configured files in a stable, sorted order.
+     *
+     * Entries whose names start with "." are skipped. Directory names are
+     * used literally (no glob expansion), and each real directory is visited
+     * at most once, so symbolic-link cycles terminate.
+     *
      * @param (callable(string): void)|null $onPath
      * @return Generator<int, string>
      */
     public function findFiles(?callable $onPath = null): Generator
     {
+        $extensions = array_fill_keys($this->config->getExtensions(), true);
+        /** @var array<string, true> $visited */
+        $visited = [];
+
         foreach ($this->rootDirs() as $dir) {
-            yield from $this->rglob($dir, $this->config->getExtensions(), $onPath);
+            yield from $this->walk($dir, $extensions, $onPath, $visited);
         }
     }
 
@@ -40,7 +50,7 @@ readonly class FileFinder
             $path = getcwd() . '/' . $dir;
             $key = realpath($path);
             $key = $key === false ? rtrim($path, DIRECTORY_SEPARATOR) : $key;
-            $candidates[$key] = $path . '/*';
+            $candidates[$key] = $path;
         }
 
         uksort(
@@ -78,25 +88,39 @@ readonly class FileFinder
     }
 
     /**
-     * @param list<string> $extensions
+     * @param array<string, true> $extensions
      * @param (callable(string): void)|null $onPath
+     * @param array<string, true> $visited
      * @return Generator<int, string>
      */
-    private function rglob(string $dir, array $extensions, ?callable $onPath): Generator
+    private function walk(string $dir, array $extensions, ?callable $onPath, array &$visited): Generator
     {
-        $items = glob($dir);
+        $real = realpath($dir);
 
-        if ($items === false) {
+        if ($real === false || isset($visited[$real]) || !is_dir($real)) {
             return;
         }
 
-        foreach ($items as $item) {
+        $visited[$real] = true;
+        $names = scandir($dir);
+
+        if ($names === false) {
+            return;
+        }
+
+        foreach ($names as $name) {
+            if ($name === '' || $name[0] === '.') {
+                continue;
+            }
+
+            $item = $dir . '/' . $name;
+
             if ($onPath !== null) {
                 $onPath($item);
             }
 
             if (is_dir($item)) {
-                yield from $this->rglob($item . '/*', $extensions, $onPath);
+                yield from $this->walk($item, $extensions, $onPath, $visited);
                 continue;
             }
 
@@ -104,9 +128,7 @@ readonly class FileFinder
                 continue;
             }
 
-            $extension = pathinfo($item, PATHINFO_EXTENSION);
-
-            if (in_array($extension, $extensions, true)) {
+            if (isset($extensions[pathinfo($item, PATHINFO_EXTENSION)])) {
                 yield $item;
             }
         }
