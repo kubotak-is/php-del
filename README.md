@@ -215,18 +215,18 @@ error and exits with status `1` without modifying any file.
 | Code | Meaning |
 | --- | --- |
 | `0` | Deletion completed, flags were listed, or no matching flag was found. |
-| `1` | A flag passed with `--flag` does not exist. |
+| `1` | A flag passed with `--flag` is missing or does not exist. |
+| `2` | `php-del.json` is missing, unreadable, or invalid. |
 
 Per-file processing errors are reported and skipped; they do not change the
-overall exit code. Unhandled runtime errors (for example, a missing or invalid
-`php-del.json`) terminate the process with a non-zero status set by the PHP
-runtime.
+overall exit code. Configuration errors are printed as `[ERROR] ...` and exit
+with status `2` in every mode, including `--validate`.
 
 ## Safety
 
 PHP-DEL performs destructive source changes:
 
-- Rewritten files are overwritten in place.
+- Rewritten files are replaced with the new content.
 - `file` markers delete the matching file.
 - No backup files are created.
 - An unmatched `start` or `end` marker reports an error for that file.

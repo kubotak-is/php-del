@@ -130,6 +130,19 @@ PHP;
         self::assertSame(2, $blade[0]->line);
     }
 
+    public function testDocBlockTextAfterMarkerIsNotMergedIntoTheFlag(): void
+    {
+        $markers = $this->scanner->scan(
+            'example.php',
+            "<?php\n/**\n * php-del start legacy\n * 説明文\n */\n\$x = 1;\n/**\n * php-del end legacy\n * explanation\n */\n"
+        );
+
+        self::assertSame(
+            [[Marker::START, 'legacy'], [Marker::END, 'legacy']],
+            array_map(static fn (Marker $m): array => [$m->type, $m->flag], $markers)
+        );
+    }
+
     public function testFileWithoutMarkersReturnsNoMarkers(): void
     {
         self::assertSame([], $this->scanner->scan('example.php', "<?php\n// nothing to see\n"));

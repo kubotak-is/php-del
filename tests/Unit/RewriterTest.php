@@ -129,6 +129,48 @@ final class RewriterTest extends TestCase
             "\nbar();\n",
             1,
         ];
+        yield 'CRLF line marker on the first line keeps the CRLF break' => [
+            'x.php', 'a',
+            "foo(); // php-del line a\r\nbar();\r\n",
+            "\r\nbar();\r\n",
+            1,
+        ];
+        yield 'CRLF CSS line marker on the first line keeps the CRLF break' => [
+            'x.css', 'a',
+            "/* php-del line a */\r\n.a {}\r\n",
+            "\r\n.a {}\r\n",
+            1,
+        ];
+        yield 'CRLF SCSS line marker on the first line keeps the CRLF break' => [
+            'x.scss', 'a',
+            "\$c: red; // php-del line a\r\n.a {}\r\n",
+            "\r\n.a {}\r\n",
+            1,
+        ];
+        yield 'consecutive line markers' => [
+            'x.php', 'a',
+            "<?php\na(); // php-del line a\nb(); // php-del line a\nc();\n",
+            "<?php\nc();\n",
+            2,
+        ];
+        yield 'CRLF consecutive line markers' => [
+            'x.php', 'a',
+            "<?php\r\na(); // php-del line a\r\nb(); // php-del line a\r\nc();\r\n",
+            "<?php\r\nc();\r\n",
+            2,
+        ];
+        yield 'adjacent blocks' => [
+            'x.php', 'a',
+            "<?php\n// php-del start a\necho 1;\n// php-del end a\n// php-del start a\necho 2;\n// php-del end a\necho 3;\n",
+            "<?php\necho 3;\n",
+            2,
+        ];
+        yield 'CRLF block at end of file without trailing newline' => [
+            'x.php', 'a',
+            "<?php\r\necho 0;\r\n// php-del start a\r\necho 1;\r\n// php-del end a",
+            "<?php\r\necho 0;",
+            1,
+        ];
         yield 'block at end of file without trailing newline' => [
             'x.php', 'a',
             "<?php\necho 0;\n// php-del start a\necho 1;\n// php-del end a",
@@ -199,6 +241,30 @@ final class RewriterTest extends TestCase
             'x.stylus', 'a',
             ".z\n  color green\n/* php-del start a */\n.a\n  color red\n/* php-del end a */\n",
             ".z\n  color green\n",
+            1,
+        ];
+        yield 'Sass line' => [
+            'x.sass', 'a',
+            ".z\n  color: green\n.a // php-del line a\n  color: red\n",
+            ".z\n  color: green\n  color: red\n",
+            1,
+        ];
+        yield 'Sass ignore' => [
+            'x.sass', 'a',
+            ".z\n  color: green\n// php-del start a\n.a\n  color: red\n// php-del ignore start\n.keep\n  color: blue\n// php-del ignore end\n// php-del end a\n",
+            ".z\n  color: green\n.keep\n  color: blue\n",
+            1,
+        ];
+        yield 'Stylus line' => [
+            'x.stylus', 'a',
+            ".z\n  color green\n  color red /* php-del line a */\n",
+            ".z\n  color green\n",
+            1,
+        ];
+        yield 'Stylus ignore' => [
+            'x.stylus', 'a',
+            ".z\n  color green\n/* php-del start a */\n.a\n  color red\n/* php-del ignore start */\n.keep\n  color blue\n/* php-del ignore end */\n/* php-del end a */\n",
+            ".z\n  color green\n.keep\n  color blue\n",
             1,
         ];
     }
@@ -297,7 +363,7 @@ PHP;
             ->exec((new CommentPatternProvider('x.php'))->get('a'));
     }
 
-    public function testRewriteScalesLinearly(): void
+    public function testRewriteOfLargeInputCompletesQuickly(): void
     {
         $text = "<?php\n";
         for ($i = 0; $i < 1000; $i++) {

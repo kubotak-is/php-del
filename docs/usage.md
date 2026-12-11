@@ -123,11 +123,14 @@ Successful target files are displayed with one of these suffixes:
 Errors are reported per file and processing continues with the remaining
 target files.
 
-Rewritten files are replaced atomically: the new content is written to a
-temporary file in the same directory and renamed over the original, so an
-interrupted run never leaves a truncated file. File permissions are kept, and
-symbolic links are written through to their targets. Line endings are
-preserved, including `\r\n`.
+Rewritten files are replaced atomically when possible: the new content is
+written to a temporary file in the same directory and renamed over the
+original, so an interrupted run leaves either the old or the new content.
+Permission bits are kept, and symbolic links are written through to their
+targets. Because a rename creates a new file, PHP-DEL instead overwrites the
+file in place when the directory is not writable, when the file has other hard
+links, or when the new file would not keep the original owner and group.
+Line endings are preserved, including `\r\n`.
 
 Files that look like they contain markers but cannot be scanned (typically
 because they are not valid UTF-8) are reported before processing:

@@ -93,6 +93,45 @@ final class ApplicationTest extends TestCase
         self::assertSame("<?php\nbar();\n", file_get_contents($target));
     }
 
+    public function testRewriteKeepsHardLinksByWritingInPlace(): void
+    {
+        $this->putConfig(['dirs' => ['src']]);
+        $file = $this->put('src/A.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+        $other = $this->workspace . '/A-link.php';
+        if (!@link($file, $other)) {
+            self::markTestSkipped('Hard links are not supported on this filesystem.');
+        }
+        $inode = fileinode($file);
+
+        [$exit] = $this->runApp(['--flag=a']);
+
+        self::assertSame(0, $exit);
+        clearstatcache();
+        self::assertSame($inode, fileinode($file));
+        self::assertSame("<?php\nbar();\n", file_get_contents($other));
+        self::assertSame(['A.php'], array_values(array_diff((array) scandir(dirname($file)), ['.', '..'])));
+    }
+
+    public function testRewriteSucceedsInReadOnlyDirectory(): void
+    {
+        $this->putConfig(['dirs' => ['src']]);
+        $file = $this->put('src/A.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+        $tempBefore = glob(sys_get_temp_dir() . '/.php-del-*') ?: [];
+        chmod(dirname($file), 0o555);
+
+        try {
+            [$exit, $output] = $this->runApp(['--flag=a']);
+        } finally {
+            chmod(dirname($file), 0o755);
+        }
+
+        self::assertSame(0, $exit);
+        self::assertStringNotContainsString('[ERROR]', $output);
+        self::assertSame("<?php\nbar();\n", file_get_contents($file));
+        self::assertSame(['A.php'], array_values(array_diff((array) scandir(dirname($file)), ['.', '..'])));
+        self::assertSame($tempBefore, glob(sys_get_temp_dir() . '/.php-del-*') ?: []);
+    }
+
     public function testWarnsAboutFilesThatCannotBeScanned(): void
     {
         $this->putConfig(['dirs' => ['src']]);

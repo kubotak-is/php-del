@@ -39,12 +39,13 @@ directory.
 
 Directory scanning follows these rules:
 
-- Files and directories whose names start with `.` (for example `.git` or
-  `.cache`) are skipped.
+- Files and directories found while scanning whose names start with `.` (for
+  example `.git` or `.cache`) are skipped. A directory listed in `dirs` is
+  scanned even if its own name starts with `.`.
 - Paths are used literally. Characters such as `[`, `*`, and `?` in a
   directory name are not treated as wildcards.
 - Symbolic links are followed, but each real directory is scanned at most
-  once, so link cycles terminate and overlapping roots are not read twice.
+  once, so link cycles terminate and overlapping directories are not scanned twice.
 
 Run the command from the project root when the configuration contains
 project-relative paths:

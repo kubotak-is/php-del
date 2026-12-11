@@ -30,5 +30,12 @@ class LineComment extends Comment
             --$this->startPosition;
         }
         $this->endPosition = $position + strlen($phrase);
+
+        // On the first line there is no preceding break to consume, so keep the
+        // whole "\r\n" that ends the line instead of leaving a bare "\n".
+        if ($newline === false && str_ends_with($phrase, "\r")
+            && ($this->target[$this->endPosition] ?? '') === "\n") {
+            --$this->endPosition;
+        }
     }
 }

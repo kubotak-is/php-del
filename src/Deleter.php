@@ -32,6 +32,6 @@ readonly class Deleter
             return true;
         }
 
-        throw new \RuntimeException("Unlink Failed.");
+        throw new \RuntimeException("Unable to delete file: {$file}");
     }
 }

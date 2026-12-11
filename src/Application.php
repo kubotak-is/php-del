@@ -271,39 +271,75 @@ class Application
     }
 
     /**
-     * Replace the file atomically: write a sibling temporary file, then rename
-     * it over the original. An interrupted run therefore leaves either the old
-     * or the new content, never a truncated file.
+     * Replace the file atomically when that keeps the file's identity: write a
+     * sibling temporary file, then rename it over the original, so an
+     * interrupted run leaves either the old or the new content.
+     *
+     * A rename creates a new inode, so it is only used when the temporary file
+     * lands in the same directory, has the same owner and group, and the
+     * original has no other hard links. Otherwise the file is overwritten in
+     * place, exactly as before atomic writes were introduced.
      */
     private function writeFile(string $file, string $text): void
     {
         // Write through symbolic links, as file_put_contents() would.
         $real = realpath($file);
         $file = $real === false ? $file : $real;
-        $temporary = tempnam(dirname($file), '.php-del-');
+        $directory = dirname($file);
+
+        // tempnam() silently falls back to the system temporary directory
+        // (with a notice) when $directory is not writable; that case is
+        // detected below and handled by the in-place write.
+        $temporary = @tempnam($directory, '.php-del-');
 
         if ($temporary === false) {
-            throw new \RuntimeException("Unable to create a temporary file for: {$file}");
+            $this->overwriteInPlace($file, $text);
+            return;
         }
 
         try {
+            if (!$this->canReplaceWith($file, $temporary, $directory)) {
+                $this->overwriteInPlace($file, $text);
+                return;
+            }
+
             if (file_put_contents($temporary, $text) !== strlen($text)) {
-                throw new \RuntimeException("File Put Contents Error.");
+                throw new \RuntimeException("Unable to write temporary file for: {$file}");
             }
 
             $permissions = fileperms($file);
 
-            if ($permissions !== false) {
-                chmod($temporary, $permissions & 0o7777);
+            if ($permissions === false || !chmod($temporary, $permissions & 0o7777)) {
+                throw new \RuntimeException("Unable to preserve permissions of: {$file}");
             }
 
             if (!rename($temporary, $file)) {
                 throw new \RuntimeException("Unable to replace file: {$file}");
             }
         } finally {
-            if (file_exists($temporary)) {
-                unlink($temporary);
+            if (file_exists($temporary) && !unlink($temporary)) {
+                $this->cli->error("[WARNING] Unable to remove temporary file: {$temporary}");
             }
+        }
+    }
+
+    private function canReplaceWith(string $file, string $temporary, string $directory): bool
+    {
+        $original = stat($file);
+        $candidate = stat($temporary);
+
+        return $original !== false
+            && $candidate !== false
+            && realpath(dirname($temporary)) === realpath($directory)
+            && $original['nlink'] === 1
+            && $original['uid'] === $candidate['uid']
+            && $original['gid'] === $candidate['gid'];
+    }
+
+    private function overwriteInPlace(string $file, string $text): void
+    {
+        if (file_put_contents($file, $text) !== strlen($text)) {
+            throw new \RuntimeException("Unable to write file: {$file}");
         }
     }
 
@@ -312,7 +348,7 @@ class Application
         $text = file_get_contents($file);
 
         if ($text === false) {
-            throw new \RuntimeException("File Get Contents Error.");
+            throw new \RuntimeException("Unable to read file: {$file}");
         }
 
         return $text;

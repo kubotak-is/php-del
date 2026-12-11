@@ -127,7 +127,9 @@ success, `1` for marker errors, or `2` when validation cannot complete.
   `"\n"` (never `PHP_EOL`). A `"\r\n"` break is removed as a unit, so CRLF
   files keep CRLF endings; `RewriterTest` checks every fixture in CRLF form.
 - Rewrites are written atomically (temporary sibling file + `rename`),
-  preserving permissions and writing through symbolic links.
+  preserving permission bits and writing through symbolic links. When the
+  directory is not writable, the file has other hard links, or the owner/group
+  would change, the file is overwritten in place instead.
 - `FileFinder` skips dot-prefixed entries, treats configured paths literally
   (no glob expansion), and visits each real directory once.
 - A file that contains `php-del` but fails UTF-8 regex matching must be
