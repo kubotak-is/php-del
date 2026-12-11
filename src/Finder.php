@@ -31,11 +31,18 @@ class Finder
         $this->targetFilesByFlag = [];
         $this->skippedFiles = [];
 
-        foreach ((new FileFinder($this->config))->findFiles($onPath) as $file) {
-            $text = file_get_contents($file);
+        $onUnreadable = function (string $path, string $reason): void {
+            $this->skippedFiles[$path] = $reason;
+        };
+
+        foreach ((new FileFinder($this->config))->findFiles($onPath, $onUnreadable) as $file) {
+            error_clear_last();
+            // The failure is recorded as a skipped file, so the PHP warning is redundant.
+            $text = @file_get_contents($file);
 
             if ($text === false) {
-                throw new \RuntimeException("Unable to read file: {$file}");
+                $this->skippedFiles[$file] = FilesystemError::describe('unable to read file');
+                continue;
             }
 
             $matches = [];
@@ -86,7 +93,7 @@ class Finder
     }
 
     /**
-     * Files that could not be scanned for markers, with the reason.
+     * Files and directories that could not be scanned for markers, with the reason.
      *
      * @return array<string, string>
      */

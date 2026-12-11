@@ -216,7 +216,7 @@ error and exits with status `1` without modifying any file.
 | --- | --- |
 | `0` | Deletion completed, flags were listed, or no matching flag was found. |
 | `1` | A flag passed with `--flag` is missing or does not exist. |
-| `2` | `php-del.json` is missing, unreadable, or invalid. |
+| `2` | `php-del.json` is missing, unreadable, or invalid, or a configured directory does not exist. |
 
 Per-file processing errors are reported and skipped; they do not change the
 overall exit code. Configuration errors are printed as `[ERROR] ...` and exit

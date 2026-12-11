@@ -48,6 +48,44 @@ final class ValidationRunnerTest extends TestCase
         self::assertSame(2, $result->exitCode());
     }
 
+    public function testUnreadableDirectoryIsARuntimeError(): void
+    {
+        $this->put('src/locked/a.php', "<?php\n// php-del line a\n");
+        $this->put('src/b.php', "<?php\n");
+        $this->makeUnreadable($this->workspace . '/src/locked');
+
+        $result = $this->validate(['php']);
+
+        self::assertSame(['src/locked:1:1 [PDEL013] unable to read directory (Permission denied)'], $this->lines($result));
+        self::assertSame(2, $result->exitCode());
+    }
+
+    public function testUnsearchableDirectoryIsARuntimeError(): void
+    {
+        $this->put('src/locked/a.php', "<?php\n// php-del start a\n");
+        $this->put('src/b.php', "<?php\n");
+        $this->makeUnsearchable($this->workspace . '/src/locked');
+
+        $result = $this->validate(['php']);
+
+        self::assertSame(
+            ['src/locked:1:1 [PDEL013] unable to access directory entries (Permission denied)'],
+            $this->lines($result)
+        );
+        self::assertSame(2, $result->exitCode());
+    }
+
+    public function testUnreadableFileIsARuntimeError(): void
+    {
+        $locked = $this->put('src/a.php', "<?php\n// php-del line a\n");
+        $this->makeUnreadable($locked);
+
+        $result = $this->validate(['php']);
+
+        self::assertSame(['src/a.php:1:1 [PDEL013] unable to read file (Permission denied)'], $this->lines($result));
+        self::assertSame(2, $result->exitCode());
+    }
+
     public function testUnsupportedExtensionIsARuntimeError(): void
     {
         $this->put('src/a.txt', 'no markers here');

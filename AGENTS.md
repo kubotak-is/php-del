@@ -109,7 +109,9 @@ success, `1` for marker errors, or `2` when validation cannot complete.
   complete fixture equality, so do not normalize formatting incidentally.
 - `Finder` resolves configured directories relative to `getcwd()`, not
   relative to the package source.
-- `php-del.json` defaults `extensions` to `["php"]`, but `dirs` is required.
+- `php-del.json` defaults `extensions` to `["php"]`, but `dirs` is required,
+  and `ConfigFactory` rejects a configured directory that is absolute, missing,
+  not a directory, or inaccessible (exit `2` in every mode).
 - Unknown rewrite extensions must continue to raise
   `UndefinedExtensionException`.
 - `--flag <name>` skips the prompt and is implicitly non-interactive; an
@@ -132,9 +134,12 @@ success, `1` for marker errors, or `2` when validation cannot complete.
   would change, the file is overwritten in place instead.
 - `FileFinder` skips dot-prefixed entries, treats configured paths literally
   (no glob expansion), and visits each real directory once.
-- A file that contains `php-del` but fails UTF-8 regex matching must be
-  reported (Finder: skipped-file warning; `--validate`: `PDEL014`), never
-  silently treated as marker-free.
+- A file that contains `php-del` but is not valid UTF-8 must be reported
+  (Finder: skipped-file warning; `--validate`: `PDEL014`), never silently
+  treated as marker-free. Unreadable files and directories, directories whose
+  entries cannot be inspected, and broken symbolic links to target files are
+  reported the same way (Finder: skipped-file warning; `--validate`:
+  `PDEL013`, with the OS reason when available) and must not abort the scan.
 - `--validate` must remain non-interactive and non-destructive. It cannot be
   combined with `--flag`, `--list-flags`, or `--dry-run`.
 

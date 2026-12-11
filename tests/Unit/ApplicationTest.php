@@ -29,7 +29,7 @@ final class ApplicationTest extends TestCase
 
     public function testMissingConfigurationExitsWithTwo(): void
     {
-        [$exit, $output] = @$this->runApp(['--list-flags']);
+        [$exit, $output] = $this->runApp(['--list-flags']);
 
         self::assertSame(2, $exit);
         self::assertStringContainsString('[ERROR] Unable to read configuration', $output);
@@ -132,6 +132,65 @@ final class ApplicationTest extends TestCase
         self::assertSame($tempBefore, glob(sys_get_temp_dir() . '/.php-del-*') ?: []);
     }
 
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function modeProvider(): iterable
+    {
+        yield '--list-flags' => [['--list-flags']];
+        yield '--flag' => [['--flag=a']];
+        yield '--validate' => [['--validate']];
+        yield '--dry-run' => [['--flag=a', '--dry-run']];
+    }
+
+    /**
+     * @param list<string> $args
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('modeProvider')]
+    public function testMissingConfiguredDirectoryExitsWithTwo(array $args): void
+    {
+        $this->putConfig(['dirs' => ['src', 'scr']]);
+        $file = $this->put('src/A.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+
+        [$exit, $output] = $this->runApp($args);
+
+        self::assertSame(2, $exit);
+        self::assertStringContainsString('[ERROR] Configured directory does not exist: scr', $output);
+        // The configuration is rejected before any file is touched.
+        self::assertSame("<?php\nfoo(); // php-del line a\nbar();\n", file_get_contents($file));
+    }
+
+    public function testUnreadableFileIsSkippedWithWarningAndOthersAreProcessed(): void
+    {
+        $this->putConfig(['dirs' => ['src']]);
+        $locked = $this->put('src/A.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+        $good = $this->put('src/B.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+        $this->makeUnreadable($locked);
+
+        [$exit, $output] = $this->runApp(['--flag=a']);
+
+        self::assertSame(0, $exit);
+        self::assertStringContainsString("[WARNING] Skipped {$locked}: unable to read file (Permission denied)", $output);
+        self::assertSame("<?php\nbar();\n", file_get_contents($good));
+    }
+
+    public function testUnreadableDirectoryIsSkippedWithWarning(): void
+    {
+        $this->putConfig(['dirs' => ['src']]);
+        $this->put('src/locked/A.php', "<?php\nfoo(); // php-del line a\n");
+        $good = $this->put('src/B.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+        $this->makeUnreadable($this->workspace . '/src/locked');
+
+        [$exit, $output] = $this->runApp(['--flag=a']);
+
+        self::assertSame(0, $exit);
+        self::assertStringContainsString(
+            "[WARNING] Skipped {$this->workspace}/src/locked: unable to read directory (Permission denied)",
+            $output
+        );
+        self::assertSame("<?php\nbar();\n", file_get_contents($good));
+    }
+
     public function testWarnsAboutFilesThatCannotBeScanned(): void
     {
         $this->putConfig(['dirs' => ['src']]);
@@ -170,7 +229,7 @@ final class ApplicationTest extends TestCase
 
     public function testValidateReportsConfigurationErrorsWithTwo(): void
     {
-        [$exit, $output] = @$this->runApp(['--validate']);
+        [$exit, $output] = $this->runApp(['--validate']);
 
         self::assertSame(2, $exit);
         self::assertStringContainsString('[ERROR]', $output);
