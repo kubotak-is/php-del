@@ -52,6 +52,8 @@ preserve compatibility with all four.
 - `php-del`: executable entry point and Composer autoloader discovery.
 - `src/Application.php`: CLI arguments, flag selection, rewrite/delete loop,
   output, and per-file error handling.
+- `src/ExitCode.php`: named process exit codes; use these constants instead
+  of numeric literals.
 - `src/Factory/ConfigFactory.php`, `src/Config.php`: load and validate
   `<cwd>/php-del.json`.
 - `src/Finder.php`: recursively find configured extensions and aggregate
@@ -120,7 +122,7 @@ success, `1` for marker errors, or `2` when validation cannot complete.
 - `main(): int` returns the exit code and `php-del` propagates it via
   `exit()`. During normal deletion the code is `0` on success, `1` for an
   unknown flag, `2` when `php-del.json` cannot be loaded, and
-  `Application::EXIT_FILE_FAILURES` (`3`) when processing finished but at
+  `ExitCode::FILE_FAILURES` (`3`) when processing finished but at
   least one target file failed (also under `--dry-run`). Per-file failures
   never stop the loop; skipped-path warnings keep the code `0`. Unexpected
   `\Throwable`s (not `RuntimeException`) are reported with their class name.

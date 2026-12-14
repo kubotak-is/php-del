@@ -4,6 +4,7 @@ declare(strict_types=1);
 use League\CLImate\CLImate;
 use League\CLImate\Util\Writer\Buffer;
 use PHPDel\Application;
+use PHPDel\ExitCode;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -53,7 +54,7 @@ final class ApplicationTest extends TestCase
 
         [$exit, $output] = $this->runApp(['--flag=a']);
 
-        self::assertSame(Application::EXIT_FILE_FAILURES, $exit);
+        self::assertSame(ExitCode::FILE_FAILURES, $exit);
         self::assertSame(3, $exit);
         self::assertStringContainsString('[ERROR] There is a start comment, but no end.', $output);
         self::assertStringContainsString('[ERROR] php-del finished with errors in 1 file', $output);

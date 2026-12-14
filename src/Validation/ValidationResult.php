@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PHPDel\Validation;
 
+use PHPDel\ExitCode;
+
 readonly class ValidationResult
 {
     /**
@@ -19,11 +21,11 @@ readonly class ValidationResult
     {
         foreach ($this->diagnostics as $diagnostic) {
             if ($diagnostic->runtimeError) {
-                return 2;
+                return ExitCode::VALIDATION_INCOMPLETE;
             }
         }
 
-        return $this->diagnostics === [] ? 0 : 1;
+        return $this->diagnostics === [] ? ExitCode::SUCCESS : ExitCode::MARKER_ERRORS;
     }
 
     public function errorFileCount(): int
