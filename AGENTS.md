@@ -52,6 +52,8 @@ preserve compatibility with all four.
 - `php-del`: executable entry point and Composer autoloader discovery.
 - `src/Application.php`: CLI arguments, flag selection, rewrite/delete loop,
   output, and per-file error handling.
+- `src/ExitCode.php`: named process exit codes; use these constants instead
+  of numeric literals.
 - `src/Factory/ConfigFactory.php`, `src/Config.php`: load and validate
   `<cwd>/php-del.json`.
 - `src/Finder.php`: recursively find configured extensions and aggregate
@@ -119,8 +121,11 @@ success, `1` for marker errors, or `2` when validation cannot complete.
   exits `0`. Decorative TTY output (`blink()`) is suppressed in these modes.
 - `main(): int` returns the exit code and `php-del` propagates it via
   `exit()`. During normal deletion the code is `0` on success, `1` for an
-  unknown flag, and `2` when `php-del.json` cannot be loaded; per-file
-  failures are reported but keep the overall code `0`.
+  unknown flag, `2` when `php-del.json` cannot be loaded, and
+  `ExitCode::FILE_FAILURES` (`3`) when processing finished but at
+  least one target file failed (also under `--dry-run`). Per-file failures
+  never stop the loop; skipped-path warnings keep the code `0`. Unexpected
+  `\Throwable`s (not `RuntimeException`) are reported with their class name.
 - `Application` accepts an optional `argv` list (defaulting to
   `$_SERVER['argv']`); pass the same list to CLImate's `defined()` because it
   otherwise re-reads the global argv. `tests/Unit/ApplicationTest.php` uses

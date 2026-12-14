@@ -92,7 +92,7 @@ class Application
     {
         if ($this->help()) {
             $this->cli->usage();
-            return 0;
+            return ExitCode::SUCCESS;
         }
 
         if ($this->isValidate()) {
@@ -103,7 +103,7 @@ class Application
             $config = ConfigFactory::make();
         } catch (\Throwable $throwable) {
             $this->cli->error('[ERROR] ' . $throwable->getMessage());
-            return 2;
+            return ExitCode::CONFIG_ERROR;
         }
 
         $spinner = null;
@@ -130,25 +130,27 @@ class Application
         if ($this->isListFlags()) {
             if ($flagList->empty()) {
                 $this->cli->backgroundYellow()->out("Nothing flag.");
-                return 0;
+                return ExitCode::SUCCESS;
             }
 
             foreach ($flagList as $flag) {
                 $this->cli->out((string) $flag);
             }
-            return 0;
+            return ExitCode::SUCCESS;
         }
 
         if (!$this->hasSelectedFlagArgument() && $flagList->empty()) {
             $this->cli->backgroundYellow()->out("Nothing flag.");
-            return 0;
+            return ExitCode::SUCCESS;
         }
 
         $deleteFlag = $this->resolveFlag($flagList);
 
         if ($deleteFlag === null) {
-            return 1;
+            return ExitCode::UNKNOWN_FLAG;
         }
+
+        $failures = 0;
 
         foreach ($finder->getTargetFileList($deleteFlag) as $file) {
             try {
@@ -172,14 +174,34 @@ class Application
                     $this->writeFile($file, $text);
                 }
                 $this->cli->backgroundGreen($file . "({$rewriter->count()})");
-            } catch (\Throwable $throwable) {
+            } catch (\RuntimeException $exception) {
+                // Expected per-file problems: malformed markers, unsupported
+                // extensions, encoding and filesystem errors.
+                ++$failures;
                 $this->cli->backgroundRed($file);
-                $this->cli->error("[ERROR] " . $throwable->getMessage());
+                $this->cli->error("[ERROR] " . $exception->getMessage());
+            } catch (\Throwable $throwable) {
+                // Anything else is a bug; name the class so it is not mistaken
+                // for a problem with the input file.
+                ++$failures;
+                $this->cli->backgroundRed($file);
+                $this->cli->error(
+                    "[ERROR] Unexpected " . $throwable::class . ": " . $throwable->getMessage()
+                );
             }
         }
+
+        if ($failures > 0) {
+            $noun = $failures === 1 ? 'file' : 'files';
+            $this->cli->error("[ERROR] php-del finished with errors in {$failures} {$noun}");
+            $this->cli->out("End php-del");
+
+            return ExitCode::FILE_FAILURES;
+        }
+
         $this->cli->out("End php-del");
 
-        return 0;
+        return ExitCode::SUCCESS;
     }
 
     private function shouldShowDynamicOutput(): bool
@@ -195,7 +217,7 @@ class Application
             $this->cli->error(
                 '[ERROR] The --validate option cannot be combined with --flag, --list-flags, or --dry-run.'
             );
-            return 2;
+            return ExitCode::CONFIG_ERROR;
         }
 
         $spinner = null;
@@ -216,7 +238,7 @@ class Application
             }
 
             $this->cli->error('[ERROR] ' . $throwable->getMessage());
-            return 2;
+            return ExitCode::CONFIG_ERROR;
         }
 
         if ($spinner !== null) {
@@ -231,7 +253,7 @@ class Application
             $this->cli->out(
                 "php-del validation passed: {$result->fileCount} files, {$result->markerCount} markers"
             );
-            return 0;
+            return ExitCode::SUCCESS;
         }
 
         $errorCount = count($result->diagnostics);

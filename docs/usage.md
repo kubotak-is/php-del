@@ -124,7 +124,7 @@ Successful target files are displayed with one of these suffixes:
 `(delete)` means the file contains a matching whole-file marker.
 
 Errors are reported per file and processing continues with the remaining
-target files.
+target files. If any file failed, the run ends with exit status `3`.
 
 Rewritten files are replaced atomically when possible: the new content is
 written to a temporary file in the same directory and renamed over the
@@ -162,6 +162,7 @@ reports the same paths as errors (exit status `2`).
 | `0` | Deletion completed, flags were listed, or no matching flag was found. |
 | `1` | A flag passed with `--flag` is missing or does not exist. |
 | `2` | `php-del.json` is missing, unreadable, or invalid, or a configured directory does not exist. |
+| `3` | Processing finished, but one or more target files could not be rewritten or deleted. Other files may have been changed. |
 
 Validation uses:
 
@@ -171,7 +172,12 @@ Validation uses:
 | `1` | One or more marker errors were found. |
 | `2` | Validation could not complete. |
 
-Per-file errors are reported and skipped; they do not change the exit code.
+Per-file errors are reported and the remaining files are still processed.
+The run then prints `[ERROR] php-del finished with errors in N files` and
+exits with status `3`, including with `--dry-run`, which predicts the same
+failures without writing. Exit codes `1` and `2` guarantee that no file was
+modified; after `3`, other files may have changed, so inspect `git diff`.
+Skipped-path warnings do not count as failures.
 Configuration errors are printed as `[ERROR] ...` and exit with status `2` in
 every mode.
 

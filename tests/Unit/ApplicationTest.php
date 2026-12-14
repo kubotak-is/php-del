@@ -4,6 +4,7 @@ declare(strict_types=1);
 use League\CLImate\CLImate;
 use League\CLImate\Util\Writer\Buffer;
 use PHPDel\Application;
+use PHPDel\ExitCode;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -53,11 +54,53 @@ final class ApplicationTest extends TestCase
 
         [$exit, $output] = $this->runApp(['--flag=a']);
 
-        self::assertSame(0, $exit);
+        self::assertSame(ExitCode::FILE_FAILURES, $exit);
+        self::assertSame(3, $exit);
         self::assertStringContainsString('[ERROR] There is a start comment, but no end.', $output);
+        self::assertStringContainsString('[ERROR] php-del finished with errors in 1 file', $output);
         self::assertStringContainsString('End php-del', $output);
         self::assertSame("<?php\n// php-del start a\necho 1;\n", file_get_contents($broken));
         self::assertSame("<?php\nbar();\n", file_get_contents($good));
+    }
+
+    public function testFailureSummaryCountsEveryFailedFile(): void
+    {
+        $this->putConfig(['dirs' => ['src'], 'extensions' => ['php', 'txt']]);
+        $this->put('src/A.php', "<?php\n// php-del start a\n");
+        $this->put('src/B.php', "<?php\n// php-del end a\n// php-del line a\n");
+        $unsupported = $this->put('src/C.txt', "x // php-del line a\n");
+
+        [$exit, $output] = $this->runApp(['--flag=a']);
+
+        self::assertSame(3, $exit);
+        self::assertStringContainsString('[ERROR] php-del finished with errors in 3 files', $output);
+        self::assertSame("x // php-del line a\n", file_get_contents($unsupported));
+    }
+
+    public function testDryRunReportsPredictedFailuresWithThree(): void
+    {
+        $this->putConfig(['dirs' => ['src']]);
+        $broken = $this->put('src/A.php', "<?php\n// php-del start a\n");
+        $good = $this->put('src/B.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+
+        [$exit, $output] = $this->runApp(['--flag=a', '--dry-run']);
+
+        self::assertSame(3, $exit);
+        self::assertStringContainsString('B.php(1)', $output);
+        self::assertSame("<?php\n// php-del start a\n", file_get_contents($broken));
+        self::assertSame("<?php\nfoo(); // php-del line a\nbar();\n", file_get_contents($good));
+    }
+
+    public function testSuccessfulRunExitsWithZeroAndNoSummary(): void
+    {
+        $this->putConfig(['dirs' => ['src']]);
+        $this->put('src/B.php', "<?php\nfoo(); // php-del line a\nbar();\n");
+
+        [$exit, $output] = $this->runApp(['--flag=a']);
+
+        self::assertSame(0, $exit);
+        self::assertStringNotContainsString('finished with errors', $output);
+        self::assertStringContainsString('End php-del', $output);
     }
 
     public function testRewritePreservesPermissionsAndLeavesNoTemporaryFiles(): void

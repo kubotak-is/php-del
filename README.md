@@ -217,9 +217,12 @@ error and exits with status `1` without modifying any file.
 | `0` | Deletion completed, flags were listed, or no matching flag was found. |
 | `1` | A flag passed with `--flag` is missing or does not exist. |
 | `2` | `php-del.json` is missing, unreadable, or invalid, or a configured directory does not exist. |
+| `3` | Processing finished, but one or more target files could not be rewritten or deleted. Other files may have been changed. |
 
-Per-file processing errors are reported and skipped; they do not change the
-overall exit code. Configuration errors are printed as `[ERROR] ...` and exit
+Per-file processing errors are reported, the remaining files are still
+processed, and the run ends with status `3` (also with `--dry-run`, where the
+failures are predicted). Exit codes `1` and `2` guarantee that no file was
+modified; after `3`, inspect `git diff`. Configuration errors are printed as `[ERROR] ...` and exit
 with status `2` in every mode, including `--validate`.
 
 ## Safety
