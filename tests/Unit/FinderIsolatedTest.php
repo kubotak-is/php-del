@@ -66,6 +66,64 @@ final class FinderIsolatedTest extends TestCase
         self::assertTrue($finder->getFlagList()->empty());
     }
 
+    public function testUnreadableFileIsReportedAsSkippedAndOthersAreScanned(): void
+    {
+        $locked = $this->put('src/a.php', "<?php\n// php-del line hidden\n");
+        $this->put('src/b.php', "<?php\n// php-del line visible\n");
+        $this->makeUnreadable($locked);
+
+        $finder = $this->findFlags();
+
+        self::assertSame([$locked => 'unable to read file (Permission denied)'], $finder->getSkippedFiles());
+        self::assertTrue($finder->getFlagList()->has('visible'));
+    }
+
+    public function testUnreadableDirectoryIsReportedAsSkipped(): void
+    {
+        $this->put('src/locked/a.php', "<?php\n// php-del line hidden\n");
+        $this->put('src/b.php', "<?php\n// php-del line visible\n");
+        $this->makeUnreadable($this->workspace . '/src/locked');
+
+        $finder = $this->findFlags();
+
+        self::assertSame(
+            [$this->workspace . '/src/locked' => 'unable to read directory (Permission denied)'],
+            $finder->getSkippedFiles()
+        );
+        self::assertTrue($finder->getFlagList()->has('visible'));
+    }
+
+    public function testUnsearchableDirectoryIsReportedAsSkipped(): void
+    {
+        $this->put('src/locked/a.php', "<?php\n// php-del line hidden\n");
+        $this->put('src/b.php', "<?php\n// php-del line visible\n");
+        $this->makeUnsearchable($this->workspace . '/src/locked');
+
+        $finder = $this->findFlags();
+
+        self::assertSame(
+            [$this->workspace . '/src/locked' => 'unable to access directory entries (Permission denied)'],
+            $finder->getSkippedFiles()
+        );
+        self::assertTrue($finder->getFlagList()->has('visible'));
+        self::assertFalse($finder->getFlagList()->has('hidden'));
+    }
+
+    public function testBrokenSymbolicLinkToTargetFileIsReportedAsSkipped(): void
+    {
+        $this->put('src/b.php', "<?php\n// php-del line visible\n");
+        $link = $this->workspace . '/src/a.php';
+        if (!@symlink($this->workspace . '/moved.php', $link)) {
+            self::markTestSkipped('Symbolic links are not supported on this filesystem.');
+        }
+        @symlink($this->workspace . '/moved.txt', $this->workspace . '/src/other.txt');
+
+        $finder = $this->findFlags();
+
+        self::assertSame([$link => 'broken symbolic link'], $finder->getSkippedFiles());
+        self::assertTrue($finder->getFlagList()->has('visible'));
+    }
+
     private function findFlags(): Finder
     {
         $finder = new Finder(new Config(['dirs' => ['src']]));

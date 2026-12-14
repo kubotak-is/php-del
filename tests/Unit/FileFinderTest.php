@@ -98,6 +98,34 @@ final class FileFinderTest extends TestCase
         self::assertSame(['src/a.php', 'src/sub', 'src/sub/b.txt'], $visited);
     }
 
+    public function testReportsUnreadableDirectoriesThroughTheCallback(): void
+    {
+        $this->put('src/locked/a.php', '');
+        $this->put('src/b.php', '');
+        $this->makeUnreadable($this->workspace . '/src/locked');
+        $reported = [];
+
+        $finder = new FileFinder(new Config(['dirs' => ['src'], 'extensions' => ['php']]));
+        $files = iterator_to_array($finder->findFiles(null, function (string $path, string $reason) use (&$reported): void {
+            $reported[] = [substr($path, strlen($this->workspace) + 1), $reason];
+        }), false);
+
+        self::assertSame([$this->workspace . '/src/b.php'], $files);
+        self::assertSame([['src/locked', 'unable to read directory (Permission denied)']], $reported);
+    }
+
+    public function testReportsMissingRootThroughTheCallback(): void
+    {
+        $reported = [];
+
+        $finder = new FileFinder(new Config(['dirs' => ['missing'], 'extensions' => ['php']]));
+        iterator_to_array($finder->findFiles(null, function (string $path, string $reason) use (&$reported): void {
+            $reported[] = [substr($path, strlen($this->workspace) + 1), $reason];
+        }), false);
+
+        self::assertSame([['missing', 'directory does not exist']], $reported);
+    }
+
     /**
      * @param list<string> $dirs
      * @param list<string> $extensions
