@@ -235,7 +235,9 @@ final class ApplicationE2ETest extends TestCase
 
         $result = $this->runCli(['--flag=flag_a', '--dry-run']);
 
-        self::assertSame(0, $result['exit']);
+        // Broken.php would fail, so the dry run predicts exit code 3.
+        self::assertSame(3, $result['exit']);
+        self::assertStringContainsString('php-del finished with errors in 1 file', $result['output']);
         self::assertStringContainsString('Delete.php(delete)', $result['output']);
         self::assertStringContainsString('FlagA.php(', $result['output']);
         self::assertSame($before, $this->snapshot());

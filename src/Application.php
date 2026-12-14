@@ -13,6 +13,12 @@ use PHPDel\Validation\ValidationRunner;
 class Application
 {
     /**
+     * The run completed, but one or more target files could not be rewritten
+     * or deleted. Unlike exit codes 1 and 2, other files may have changed.
+     */
+    public const EXIT_FILE_FAILURES = 3;
+
+    /**
      * @param list<string>|null $argv Command-line arguments including the
      *                                script name; defaults to $_SERVER['argv'].
      */
@@ -150,6 +156,8 @@ class Application
             return 1;
         }
 
+        $failures = 0;
+
         foreach ($finder->getTargetFileList($deleteFlag) as $file) {
             try {
                 $text = $this->readFile($file);
@@ -172,11 +180,31 @@ class Application
                     $this->writeFile($file, $text);
                 }
                 $this->cli->backgroundGreen($file . "({$rewriter->count()})");
-            } catch (\Throwable $throwable) {
+            } catch (\RuntimeException $exception) {
+                // Expected per-file problems: malformed markers, unsupported
+                // extensions, encoding and filesystem errors.
+                ++$failures;
                 $this->cli->backgroundRed($file);
-                $this->cli->error("[ERROR] " . $throwable->getMessage());
+                $this->cli->error("[ERROR] " . $exception->getMessage());
+            } catch (\Throwable $throwable) {
+                // Anything else is a bug; name the class so it is not mistaken
+                // for a problem with the input file.
+                ++$failures;
+                $this->cli->backgroundRed($file);
+                $this->cli->error(
+                    "[ERROR] Unexpected " . $throwable::class . ": " . $throwable->getMessage()
+                );
             }
         }
+
+        if ($failures > 0) {
+            $noun = $failures === 1 ? 'file' : 'files';
+            $this->cli->error("[ERROR] php-del finished with errors in {$failures} {$noun}");
+            $this->cli->out("End php-del");
+
+            return self::EXIT_FILE_FAILURES;
+        }
+
         $this->cli->out("End php-del");
 
         return 0;
